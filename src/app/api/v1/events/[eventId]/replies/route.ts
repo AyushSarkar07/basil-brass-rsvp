@@ -19,7 +19,7 @@ const Body = z.object({
  * Body: { guest_id | token, text, message_id? }. Repeating a message_id never reprocesses.
  */
 export const POST = route(async (ctx, req, { params }: Params<"eventId">) => {
-  rateLimit(req, "reply", 240);
+  rateLimit(req, "reply", 600);
   requireAdmin(ctx, req);
   const { eventId } = await params;
   const parsed = Body.safeParse(await readJson(req));

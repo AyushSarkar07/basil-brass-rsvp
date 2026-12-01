@@ -7,7 +7,7 @@ export const runtime = "nodejs";
 
 /** POST /api/v1/events/:eventId/start — send invitations and schedule reminders + closing. */
 export const POST = route(async (ctx, req, { params }: Params<"eventId">) => {
-  rateLimit(req, "start", 30);
+  rateLimit(req, "start", 120);
   requireAdmin(ctx, req);
   const { eventId } = await params;
   await startEvent(ctx, eventId);

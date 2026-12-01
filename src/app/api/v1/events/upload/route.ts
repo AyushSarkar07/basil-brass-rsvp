@@ -8,7 +8,7 @@ export const runtime = "nodejs";
 
 /** POST /api/v1/events/upload — multipart form, file field `file` (.xlsx). Validates and creates a DRAFT event. */
 export const POST = route(async (ctx, req) => {
-  rateLimit(req, "upload", 30);
+  rateLimit(req, "upload", 120);
   requireAdmin(ctx, req);
   const url = new URL(req.url);
   let form: FormData;

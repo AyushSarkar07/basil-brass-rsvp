@@ -11,7 +11,7 @@ export const runtime = "nodejs";
  * allocate seats, notify waitlist, and email the final report once. Idempotent.
  */
 export const POST = route(async (ctx, req, { params }: Params<"eventId">) => {
-  rateLimit(req, "finalize", 30);
+  rateLimit(req, "finalize", 120);
   requireAdmin(ctx, req);
   const { eventId } = await params;
   const ev = await getEventByCode(ctx.db, eventId);
