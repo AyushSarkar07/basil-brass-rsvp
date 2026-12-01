@@ -165,4 +165,21 @@ describe("Gemini model fallback", () => {
     expect(g.modelName).toBe("gemini-3.5-flash");
     expect(calls.filter((c) => c.includes(":generateContent"))).toHaveLength(2);
   });
+  it("[T27f][HIGH] an overloaded model (503) moves on to the next Flash model", async () => {
+    const out = { intent: "declining", plus_one_count: 0, attendee_details: [], confidence: 0.95, clarification_needed: false, missing_information: [] };
+    const f = (async (u: RequestInfo | URL) => {
+      const url = String(u);
+      if (url.includes("/models?")) return new Response(JSON.stringify({ models: [
+        { name: "models/gemini-flash-latest", supportedGenerationMethods: ["generateContent"] },
+        { name: "models/gemini-3.5-flash", supportedGenerationMethods: ["generateContent"] },
+      ] }), { status: 200 });
+      if (url.includes("gemini-flash-latest:generateContent")) return new Response("{}", { status: 503 });
+      if (url.includes("gemini-2.5-flash:generateContent")) return new Response("{}", { status: 404 });
+      return new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: JSON.stringify(out) }] } }] }), { status: 200 });
+    }) as typeof fetch;
+    const g = new GeminiInterpreter("k", "gemini-2.5-flash", 1000, f);
+    const r = await parseRsvpReply("Sorry, can't come.", ctx0, g);
+    expect(r.decision.kind).toBe("DECLINE");
+    expect(g.modelName).toBe("gemini-3.5-flash");
+  });
 });

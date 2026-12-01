@@ -46,26 +46,46 @@ export class GeminiInterpreter implements RsvpInterpreter {
     private fetchImpl: typeof fetch = fetch,
   ) {}
 
-  private resolved = false;
+  private candidates: string[] | null = null;
+  private switches = 0;
 
-  /** Newest generally available "gemini-<version>-flash" model that supports generateContent. */
-  async newestFlashModel(): Promise<string | null> {
+  /**
+   * Models this key can call, best first: Google's stable "gemini-flash-latest" alias, then
+   * versioned Flash models newest first, then Flash-Lite. Used when the current model is retired
+   * (404) or overloaded/rate-limited (503/429).
+   */
+  async flashCandidates(): Promise<string[]> {
+    if (this.candidates) return this.candidates;
     try {
       const res = await this.fetchImpl("https://generativelanguage.googleapis.com/v1beta/models?pageSize=200", {
         headers: { "x-goog-api-key": this.apiKey ?? "" },
       });
-      if (!res.ok) return null;
+      if (!res.ok) return (this.candidates = []);
       const data = (await res.json()) as { models?: { name: string; supportedGenerationMethods?: string[] }[] };
-      const ver = (n: string) => Number(n.match(/^gemini-(\d+(?:\.\d+)?)-flash$/)?.[1] ?? NaN);
       const names = (data.models ?? [])
         .filter((m) => (m.supportedGenerationMethods ?? []).includes("generateContent"))
-        .map((m) => m.name.replace(/^models\//, ""))
-        .filter((n) => !Number.isNaN(ver(n)))
-        .sort((a, b) => ver(b) - ver(a));
-      return names[0] ?? null;
+        .map((m) => m.name.replace(/^models\//, ""));
+      const ver = (n: string, re: RegExp) => Number(n.match(re)?.[1] ?? NaN);
+      const flash = /^gemini-(\d+(?:\.\d+)?)-flash$/;
+      const lite = /^gemini-(\d+(?:\.\d+)?)-flash-lite$/;
+      const byVer = (re: RegExp) => names.filter((n) => !Number.isNaN(ver(n, re))).sort((x, y) => ver(y, re) - ver(x, re));
+      this.candidates = [...names.filter((n) => n === "gemini-flash-latest"), ...byVer(flash), ...names.filter((n) => n === "gemini-flash-lite-latest"), ...byVer(lite)];
     } catch {
-      return null;
+      this.candidates = [];
     }
+    return this.candidates;
+  }
+
+  /** Move to the next candidate model; false when none is left (at most 3 switches per call). */
+  private async nextModel(): Promise<boolean> {
+    if (this.switches >= 3) return false;
+    const list = await this.flashCandidates();
+    const i = list.indexOf(this.model);
+    const next = list[i + 1] ?? (i === -1 ? list[0] : undefined);
+    if (!next || next === this.model) return false;
+    this.model = next;
+    this.switches++;
+    return true;
   }
 
   get modelName() {
@@ -74,6 +94,7 @@ export class GeminiInterpreter implements RsvpInterpreter {
 
   async interpret(replyText: string, ctx: GuestContext): Promise<ParseOutcome> {
     if (!this.apiKey) throw new AppError("AI_PARSE_FAILED", "GEMINI_API_KEY is not configured.", { retryable: false });
+    this.switches = 0;
     const started = Date.now();
     const maxAttempts = 2;
     let lastErr: AppError | null = null;
@@ -99,16 +120,10 @@ export class GeminiInterpreter implements RsvpInterpreter {
             }),
           },
         );
-        if (res.status === 404 && !this.resolved) {
-          // The configured model name was retired or is unavailable to this key: ask Google which
-          // Flash models this key can call, switch to the newest, and retry once.
-          const next = await this.newestFlashModel();
-          this.resolved = true;
-          if (next && next !== this.model) {
-            this.model = next;
-            attempt--;
-            continue;
-          }
+        if ((res.status === 404 || res.status === 503 || res.status === 429) && (await this.nextModel())) {
+          // Retired, overloaded or rate-limited model: try the next available Flash model.
+          attempt--;
+          continue;
         }
         if (!res.ok) {
           const retryable = res.status === 429 || res.status >= 500;
