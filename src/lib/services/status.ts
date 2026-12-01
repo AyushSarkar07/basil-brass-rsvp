@@ -101,7 +101,15 @@ export function projectedAllocation(ev: EventRow, guests: GuestRow[]) {
       row_index: g.row_index,
     })),
   );
-  return { seats_allocated: r.total_allocated, remaining_seats: r.remaining_seats, would_waitlist: r.waitlisted, capacity: ev.venue_capacity };
+  const size = new Map(candidates.map((g) => [g.guest_id, g.party_size!]));
+  return {
+    seats_allocated: r.total_allocated,
+    remaining_seats: r.remaining_seats,
+    would_waitlist: r.waitlisted,
+    capacity: ev.venue_capacity,
+    // Seat-by-seat view for the seating plan: parties in allocation order (same engine as at close).
+    seating: r.allocations.map((a) => ({ guest_id: a.guest_id, status: a.status, seats: a.allocated_seats, party_size: size.get(a.guest_id) ?? 0, rank: a.priority_rank })),
+  };
 }
 
 export async function getEventStatus(ctx: AppContext, code: string) {

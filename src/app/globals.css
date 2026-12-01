@@ -341,3 +341,91 @@ textarea {
   outline: 2px solid var(--forest-700);
   outline-offset: 2px;
 }
+
+/* ---------- Seating plan (event overview) ---------- */
+.seating__room {
+  padding: 14px;
+  border-radius: var(--r-md);
+  background: var(--ivory-100);
+  border: 1px solid var(--line);
+}
+.seat--empty {
+  fill: var(--ivory-50);
+  stroke: var(--line-strong);
+  stroke-width: 1.2;
+}
+.party {
+  cursor: default;
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: seat-in 520ms var(--ease) both;
+  transition: transform var(--dur) var(--ease);
+}
+.party__band {
+  fill: color-mix(in oklab, var(--forest-800) 16%, transparent);
+  stroke: color-mix(in oklab, var(--forest-800) 45%, transparent);
+  stroke-width: 1;
+}
+.party__seat {
+  fill: var(--forest-800);
+}
+.party--vip .party__band {
+  fill: color-mix(in oklab, var(--brass-500) 22%, transparent);
+  stroke: var(--brass-500);
+}
+.party--vip .party__seat {
+  fill: var(--brass-500);
+}
+.party.is-on {
+  transform: translateY(-1.5px);
+}
+.party.is-on .party__band {
+  stroke-width: 2;
+}
+@keyframes seat-in {
+  from { opacity: 0; transform: scale(0.85); }
+  to { opacity: 1; transform: none; }
+}
+.waitlist-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 3px 8px 3px 6px;
+  border-radius: 999px;
+  border: 1px dashed var(--line-strong);
+  background: var(--ivory-50);
+  font-size: 0.72rem;
+  transition: border-color var(--dur) var(--ease), transform var(--dur) var(--ease);
+}
+.waitlist-chip i {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  border: 1.2px solid var(--muted);
+}
+.waitlist-chip b {
+  margin-left: 4px;
+  font-weight: 600;
+  color: var(--muted);
+}
+.waitlist-chip.is-on {
+  border-color: var(--ink);
+  transform: translateY(-1px);
+}
+.legend {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.legend i {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  display: inline-block;
+}
+.legend--vip { background: var(--brass-500); }
+.legend--guest { background: var(--forest-800); }
+.legend--empty { background: var(--ivory-50); border: 1.2px solid var(--line-strong); }
+@media (prefers-reduced-motion: reduce) {
+  .party { animation: none; }
+}

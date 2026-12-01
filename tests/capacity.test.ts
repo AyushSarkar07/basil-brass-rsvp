@@ -82,3 +82,30 @@ describe("Capacity allocation (deterministic)", () => {
     expect([(await guestByCode(db, "G003")).allocated_seats, (await guestByCode(db, "G001")).final_status, (await guestByCode(db, "G002")).allocated_seats]).toEqual([2, "WAITLISTED", 1]);
   });
 });
+
+describe("Seating plan data", () => {
+  it("[T49c][HIGH] the seating plan lists parties in allocation order and never exceeds capacity", async () => {
+    const { projectedAllocation } = await import("@/lib/services/status");
+    const { getEventByCode, listGuests } = await import("@/lib/services/repo");
+    const { ctx, db } = await makeCtx();
+    await setupEvent(ctx, {
+      event: { venue_capacity: 5 },
+      guests: [
+        { guest_id: "G001", name: "A A", email: "a@example.com", vip: "No" },
+        { guest_id: "G002", name: "B B", email: "b@example.com", vip: "No" },
+        { guest_id: "G003", name: "C C", email: "c@example.com", vip: "Yes" },
+      ],
+    });
+    await reply(ctx, "G001", "Yes, coming with my wife and two children.");
+    await reply(ctx, "G002", "Yes, I'll be there.");
+    await reply(ctx, "G003", "Yes, I'll come with my husband.");
+    const ev = await getEventByCode(db, "EV-01");
+    const plan = projectedAllocation(ev, await listGuests(db, ev.id));
+    expect(plan.seating.map((p) => `${p.guest_id}:${p.status}:${p.seats}/${p.party_size}`)).toEqual([
+      "G003:ALLOCATED:2/2",
+      "G001:WAITLISTED:0/4",
+      "G002:ALLOCATED:1/1",
+    ]);
+    expect(plan.seating.reduce((s, p) => s + p.seats, 0)).toBeLessThanOrEqual(5);
+  });
+});

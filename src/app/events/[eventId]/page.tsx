@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { use, useCallback, useEffect, useState } from "react";
 import { api, ErrorBox, fmtTime, Section, Stat, Status, type ApiError } from "@/components/ui";
 import { REPLY_PRESETS } from "@/lib/demo";
+import { SeatingPlan, type SeatingParty } from "@/components/SeatingPlan";
 
 type EventInfo = {
   event_id: string;
@@ -25,7 +26,7 @@ type EventInfo = {
 };
 type Counts = Record<string, number>;
 type Job = { job_type: string; round: number | null; scheduled_at: string; minutes_from_start: number | null; status: string; executed_at: string | null; attempts: number; last_error: string | null };
-type StatusRes = { event: EventInfo; counts: Counts; capacity: { seats_allocated: number; remaining_seats: number; would_waitlist: string[]; capacity: number }; jobs: Job[] };
+type StatusRes = { event: EventInfo; counts: Counts; capacity: { seats_allocated: number; remaining_seats: number; would_waitlist: string[]; capacity: number; seating?: SeatingParty[] }; jobs: Job[] };
 type Guest = {
   guest_id: string;
   name: string;
@@ -236,9 +237,15 @@ function Overview({ status, guests }: { status: StatusRes; guests: Guest[] }) {
             <span className="font-display text-4xl text-ink tabular">{seats}<span className="text-xl text-muted"> / {ev.venue_capacity}</span></span>
             <span className="text-muted">{closed ? "seats allocated" : "seats if closed now"} · {ev.venue_capacity - seats} remaining</span>
           </div>
-          <div className="mt-3 h-3 rounded-full bg-ivory-200">
-            <div className="h-3 rounded-full bg-forest-700 transition-all duration-500" style={{ width: `${pct}%` }} />
-          </div>
+          {status.capacity.seating && ev.venue_capacity > 0 && ev.venue_capacity <= 300 ? (
+            <div className="mt-4">
+              <SeatingPlan capacity={ev.venue_capacity} seating={status.capacity.seating} guests={guests} closed={closed} />
+            </div>
+          ) : (
+            <div className="mt-3 h-3 rounded-full bg-ivory-200">
+              <div className="h-3 rounded-full bg-forest-700 transition-all duration-500" style={{ width: `${pct}%` }} />
+            </div>
+          )}
           <p className="mt-3 text-xs text-muted">
             Parties are indivisible. Attending VIPs are seated first, then other guests in the order they confirmed; spreadsheet order breaks ties.
             {status.capacity.would_waitlist.length && !closed ? ` Projected waitlist: ${status.capacity.would_waitlist.join(", ")}.` : ""}
