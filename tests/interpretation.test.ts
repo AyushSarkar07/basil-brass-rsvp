@@ -196,3 +196,12 @@ describe("Gemini unavailable → deterministic fallback", () => {
     await expect(parseRsvpReply("Yes", ctx0, new FallbackInterpreter(broken, H))).rejects.toMatchObject({ code: "AI_PARSE_FAILED" });
   });
 });
+
+describe("Clarification rules", () => {
+  it("[T27h][HIGH] missing diets alone never trigger a clarification; a missing head count still does", () => {
+    const base = { intent: "attending" as const, attendee_details: [], confidence: 0.95, clarification_needed: true };
+    expect(decideFromParse({ ...base, plus_one_count: 3, missing_information: ["dietary"] }, 0.7)).toMatchObject({ kind: "ATTEND", party_size: 4 });
+    expect(decideFromParse({ ...base, plus_one_count: null, missing_information: ["plus_one_count", "dietary"] }, 0.7).kind).toBe("AMBIGUOUS");
+    expect(decideFromParse({ ...base, plus_one_count: 0, missing_information: [] }, 0.7).kind).toBe("AMBIGUOUS");
+  });
+});

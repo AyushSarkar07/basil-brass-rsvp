@@ -55,7 +55,9 @@ export function decideFromParse(p: RsvpParse, confidenceThreshold: number): Deci
   // attending
   const reasons: string[] = [];
   if (p.plus_one_count === null) reasons.push("plus_one_count");
-  if (p.clarification_needed) reasons.push("model_requested_clarification");
+  // Missing dietary information alone never justifies a clarification: diets default to "Not specified".
+  const onlyDiet = p.missing_information.length > 0 && p.missing_information.every((m) => m === "dietary");
+  if (p.clarification_needed && !onlyDiet) reasons.push("model_requested_clarification");
   if (p.confidence < confidenceThreshold) reasons.push("low_confidence");
   if (p.plus_one_count !== null && p.plus_one_count > MAX_PLUS_ONES) reasons.push("party_too_large_to_confirm");
   const guests = p.attendee_details.filter((a) => a.attendee_type === "guest").length;

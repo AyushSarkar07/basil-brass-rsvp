@@ -28,7 +28,7 @@ attendee_details: one entry with attendee_type "guest", then one "plus_one" entr
 - "We are both vegetarian" applies to both people.
 
 confidence: 0..1 for how certain the classification is.
-clarification_needed: true if intent is ambiguous OR attending with plus_one_count null.
+clarification_needed: true only if intent is ambiguous OR attending with plus_one_count null. Missing dietary information alone never needs clarification.
 missing_information: which of "attendance", "plus_one_count", "dietary", "other" are missing.
 Return only the JSON object.`;
 
