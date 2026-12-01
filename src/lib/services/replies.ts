@@ -50,7 +50,9 @@ export const MAX_RAW_REPLY_CHARS = 10_000;
 
 async function resolveGuest(ctx: AppContext, input: ReplyInput): Promise<{ ev: EventRow; guest: GuestRow }> {
   if (input.token) {
-    const rows = await ctx.db.query<GuestRow>(`select * from guests where response_token = $1`, [input.token.trim()]);
+    // Mail systems may lowercase the address they deliver to (Gmail/Workspace Delivered-To does),
+    // so the token is matched case-insensitively. New tokens are lowercase-only anyway.
+    const rows = await ctx.db.query<GuestRow>(`select * from guests where lower(response_token) = lower($1) limit 2`, [input.token.trim()]);
     if (!rows[0]) throw new AppError("GUEST_NOT_FOUND", "Unknown response token.");
     return { ev: await getEventById(ctx.db, rows[0].event_id), guest: rows[0] };
   }

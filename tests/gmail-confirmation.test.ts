@@ -108,5 +108,21 @@ describe("Gmail delivery, inbox replies and reply-back", () => {
   });
   it("[G08][HIGH] Gmail's wrapped quote header is stripped before interpretation", () => {
     expect(cleanReplyText("Yes, see you there.\n\nOn Mon, 1 Dec 2026 at 10:00, Basil & Brass <basil.events@gmail.com>\nwrote:\n> Are you attending?")).toBe("Yes, see you there.");
+    // as the real Workspace reply arrived: the address split onto the next line
+    expect(cleanReplyText("Yes, I will be attending.\n\nOn Tue, 1 Dec 2026 at 5:51\u202fPM, Basil & Brass <\nayush_sarkar+abc@pg27.mesaschool.co> wrote:\n> Dear Ayush")).toBe("Yes, I will be attending.");
+  });
+});
+
+describe("Reply tokens survive lowercasing", () => {
+  it("[G09][CRITICAL] a reply delivered to a lowercased plus-address still finds its guest", async () => {
+    const { receiveRsvpReply } = await import("@/lib/services/replies");
+    const { ctx, db } = await makeCtx();
+    await setupEvent(ctx);
+    const g = await guestByCode(db, "G001");
+    await db.query(`update guests set response_token = $2 where id = $1`, [g.id, "MiXeDCaseToken_AbC123xyz"]); // a legacy mixed-case token
+    const r = await receiveRsvpReply(ctx, { token: "mixedcasetoken_abc123xyz", text: "Yes, I'll be there.", provider_message_id: "lc-1", source: "webhook" });
+    expect(r.guest.reply_status).toBe("ATTENDING");
+    const fresh = await guestByCode(db, "G002");
+    expect(fresh.response_token).toMatch(/^[0-9a-f]{30}$/);
   });
 });

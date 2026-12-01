@@ -8,7 +8,8 @@ import { invitationEmail } from "./email/templates";
 import { audit, eventNow, findEventByCode, getEventByCode, listGuests } from "./repo";
 
 export function newResponseToken(): string {
-  return randomBytes(18).toString("base64url");
+  // 120 bits, lowercase hex: survives mail systems that lowercase addresses.
+  return randomBytes(15).toString("hex");
 }
 
 /**

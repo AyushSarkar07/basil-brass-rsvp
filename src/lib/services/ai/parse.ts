@@ -33,7 +33,8 @@ export function cleanReplyText(raw: string): string {
     if (/^\s*>/.test(line)) continue;
     if (/^\s*On .{3,200}wrote:\s*$/i.test(line)) break;
     // Gmail often wraps the attribution: "On Mon, 1 Dec 2026 at 10:00, Name <a@b.com>" / "wrote:"
-    if (/^\s*On .{3,200}$/i.test(line) && /^\s*wrote:\s*$/i.test(lines[i + 1] ?? "")) break;
+    // ...or splits it anywhere: "On Tue, 1 Dec 2026 at 5:51 PM, Name <" / "name@x.com> wrote:"
+    if (/^\s*On .{3,200}$/i.test(line) && [lines[i + 1], lines[i + 2]].some((l) => /wrote:\s*$/i.test(l ?? ""))) break;
     if (/^\s*-{2,}\s*Original Message\s*-{2,}/i.test(line)) break;
     if (/^\s*From:\s.+/i.test(line) && out.length > 0) break;
     if (/^\s*--\s*$/.test(line)) break;
