@@ -76,3 +76,55 @@ export class ResendEmailProvider implements EmailProvider {
     }
   }
 }
+
+/**
+ * Gmail over SMTP with an app password (Google account → Security → 2-Step Verification → App passwords).
+ * Sends from the account itself to each guest's own address. No OAuth screen is involved.
+ */
+export class GmailEmailProvider implements EmailProvider {
+  readonly name = "gmail";
+  private transport: import("nodemailer").Transporter | null = null;
+  constructor(
+    private user: string,
+    private appPassword: string,
+    private from: string,
+  ) {}
+
+  private async tx() {
+    if (!this.transport) {
+      const nodemailer = (await import("nodemailer")).default;
+      this.transport = nodemailer.createTransport({
+        host: "smtp.gmail.com",
+        port: 465,
+        secure: true,
+        auth: { user: this.user, pass: this.appPassword },
+        connectionTimeout: 10_000,
+        socketTimeout: 20_000,
+      });
+    }
+    return this.transport;
+  }
+
+  async send(msg: OutboundEmail): Promise<SendResult> {
+    try {
+      const t = await this.tx();
+      const info = await t.sendMail({
+        from: this.from,
+        to: msg.to,
+        subject: msg.subject,
+        text: msg.text,
+        ...(msg.replyTo ? { replyTo: msg.replyTo } : {}),
+        headers: { "X-BB-Key": msg.idempotencyKey.slice(0, 200) },
+      });
+      const rejected = (info.rejected ?? []).length > 0;
+      if (rejected) return { ok: false, retryable: false, errorCode: "REJECTED", message: "Gmail rejected the recipient" };
+      return { ok: true, providerMessageId: info.messageId ?? "gmail-unknown" };
+    } catch (e) {
+      const err = e as { code?: string; responseCode?: number };
+      if (err.code === "EAUTH") return { ok: false, retryable: false, errorCode: "AUTH", message: "Gmail refused the app password" };
+      if (typeof err.responseCode === "number" && err.responseCode >= 500)
+        return { ok: false, retryable: false, errorCode: `SMTP_${err.responseCode}`, message: "Gmail rejected the message" };
+      return { ok: false, retryable: true, errorCode: err.code ?? "NETWORK", message: "Gmail SMTP unavailable" };
+    }
+  }
+}

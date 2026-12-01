@@ -63,6 +63,7 @@ export type EmailType =
   | "INVITATION"
   | "REMINDER"
   | "CLARIFICATION"
+  | "CONFIRMATION"
   | "WAITLIST"
   | "VIP_ESCALATION"
   | "FINAL_REPORT"

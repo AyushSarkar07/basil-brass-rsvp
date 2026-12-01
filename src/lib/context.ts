@@ -7,7 +7,8 @@ import { getDb, type Db } from "./db";
 import { GeminiInterpreter } from "./services/ai/gemini";
 import { HeuristicInterpreter } from "./services/ai/heuristic";
 import type { RsvpInterpreter } from "./services/ai/schema";
-import { MockEmailProvider, ResendEmailProvider, type EmailProvider } from "./services/email/provider";
+import { GmailEmailProvider, MockEmailProvider, ResendEmailProvider, type EmailProvider } from "./services/email/provider";
+import { GmailImapSource, type InboundSource } from "./services/inbound-gmail";
 
 export interface Clock {
   now(): Date;
@@ -20,11 +21,24 @@ export interface AppContext {
   email: EmailProvider;
   ai: RsvpInterpreter;
   config: AppConfig;
+  /** Live Gmail mode: the inbox the guests' replies arrive in. Absent in mock mode. */
+  inbound?: InboundSource;
   /** Delay used for in-process retry backoff; tests set it to zero. */
   sleep: (ms: number) => Promise<void>;
 }
 
 export function buildEmailProvider(config: AppConfig): EmailProvider {
+  if (config.emailMode === "live" && config.emailProvider === "gmail") {
+    if (!config.gmailUser || !config.gmailAppPassword) {
+      return {
+        name: "gmail-unconfigured",
+        async send() {
+          return { ok: false, retryable: false, errorCode: "NO_CREDENTIALS", message: "GMAIL_USER and GMAIL_APP_PASSWORD are not configured" };
+        },
+      };
+    }
+    return new GmailEmailProvider(config.gmailUser, config.gmailAppPassword, config.emailFrom);
+  }
   if (config.emailMode === "live") {
     if (!config.resendApiKey) {
       // Fail closed: live mode without credentials must not silently pretend to send.
@@ -57,6 +71,10 @@ export function getAppContext(): Promise<AppContext> {
         email: buildEmailProvider(config),
         ai: buildInterpreter(config),
         config,
+        inbound:
+          config.emailMode === "live" && config.emailProvider === "gmail" && config.gmailUser && config.gmailAppPassword
+            ? new GmailImapSource(config.gmailUser, config.gmailAppPassword)
+            : undefined,
         sleep: (ms: number) => new Promise<void>((r) => setTimeout(r, ms)),
       };
     })().catch((e) => {

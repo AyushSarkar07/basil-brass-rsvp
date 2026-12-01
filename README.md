@@ -8,7 +8,7 @@ This application replaces that work. The host uploads the guest workbook. The ap
 
 - validates the workbook (row and column errors; nothing is sent if anything is wrong);
 - emails every guest one invitation;
-- reads natural-language replies, including plus-ones and dietary needs for each person;
+- reads natural-language replies, including plus-ones and dietary needs for each person, and replies to each guest confirming what was recorded;
 - sends at most two reminders and exactly one clarification for unclear replies;
 - honours opt-outs;
 - escalates VIPs who haven't replied to the host;
@@ -60,7 +60,8 @@ Every variable is documented in [.env.example](.env.example). The ones that matt
 | `DATABASE_URL` | *(empty)* | Supabase Postgres connection string. Leave it empty locally to use embedded PGlite (stored in `.data/pglite`). **Required on Vercel.** |
 | `AI_PROVIDER` | `auto` | `auto` uses Gemini when `GEMINI_API_KEY` is set and the offline rules interpreter otherwise. `gemini` forces Gemini; if the key is missing, replies are stored and flagged, never guessed. |
 | `GEMINI_API_KEY`, `GEMINI_MODEL` | `gemini-2.5-flash` | The model that reads replies. |
-| `RESEND_API_KEY`, `EMAIL_FROM`, `INBOUND_EMAIL_DOMAIN` | — | Live email. |
+| `EMAIL_PROVIDER`, `GMAIL_USER`, `GMAIL_APP_PASSWORD` | `gmail` | Live email from your Gmail account to the guests' real addresses; replies read from the same inbox. |
+| `RESEND_API_KEY`, `EMAIL_FROM`, `INBOUND_EMAIL_DOMAIN` | — | Live email through Resend instead (needs your own domain). |
 | `INBOUND_WEBHOOK_SECRET`, `RESEND_WEBHOOK_SECRET` | — | Signing secrets for the inbound webhooks. |
 | `CRON_SECRET` | — | Bearer token for `/api/v1/scheduler/run`. Required in live mode. |
 | `ADMIN_API_TOKEN` | — | Bearer token for the admin and read APIs in live mode. The UI asks for it once per browser session. |
@@ -81,7 +82,7 @@ The same SQL is in `supabase/migrations/` for the Supabase SQL editor or CLI; re
 ## 5. Run the tests
 
 ```bash
-npm test                      # 103 Vitest tests, about 7 s (PGlite in memory, controllable clock, mock email)
+npm test                      # 111 Vitest tests, about 7 s (PGlite in memory, controllable clock, mock email)
 npm run typecheck && npm run lint
 npm run harness               # independent HTTP harness against a running app (default http://localhost:3000)
 npm run harness -- --base-url https://your-deployment.vercel.app
@@ -112,23 +113,59 @@ Mock mode is the default and needs no credentials.
 
 Everything the demo buttons do is also available as HTTP calls (see [docs/API.md](docs/API.md)).
 
-## 7. Configure live email (outbound)
+## 7. Send real email to the guests (Gmail)
 
-1. Create a Resend account, verify a sending domain, and create an API key.
-2. Set `EMAIL_MODE=live`, `RESEND_API_KEY`, `EMAIL_FROM="Basil & Brass <rsvp@yourdomain>"`, `ADMIN_API_TOKEN`, `CRON_SECRET`.
-3. Every send goes through `validateRecipient`, which allows only the event's guests (not opted out, in the right state) or its host. Each logical email has an idempotency key, which is also sent to Resend as `Idempotency-Key`.
-   - Transient failures (timeouts, 429, 5xx) are retried 3 times inline with exponential backoff and jitter, then by the scheduler, up to 6 attempts in total.
-   - Permanent failures are logged and shown; they are never reported as sent.
+In live mode every email goes to the **real address in the guest's row of the workbook**, greeted by the
+guest's own name. Nothing goes to a test inbox, and live mode refuses workbooks with reserved test
+addresses (`example.com`, `.test`, `.invalid`): upload your real guest list, not the sample.
 
-## 8. Configure inbound email (replies)
+1. In the Google account that should send the invitations, turn on **2-Step Verification**, then create an
+   **App password** (Google Account → Security → App passwords). It is 16 characters. This is not
+   "Sign in with Google" and needs no OAuth app; the password works only for mail and you can revoke it
+   any time.
+2. Put it in `.env.local` (and in Vercel's environment settings) yourself, never in the code:
 
-A Reply-To address does not set up inbound email on its own; mail sent to it has to be routed to this app. Each guest's Reply-To is `rsvp+<guest-token>@INBOUND_EMAIL_DOMAIN`. The token is the only thing used to identify the guest; the From header is never trusted.
+   ```
+   EMAIL_MODE=live
+   EMAIL_PROVIDER=gmail
+   GMAIL_USER=your.account@gmail.com
+   GMAIL_APP_PASSWORD=xxxxxxxxxxxxxxxx
+   ADMIN_API_TOKEN=<a long random string>
+   CRON_SECRET=<another long random string>
+   ```
+3. Restart the app. The header shows **LIVE EMAIL via Gmail**. Gmail allows about 500 recipients a day,
+   which covers several 120-guest events.
 
-- **Resend Inbound:** add an inbound (receiving) domain for `INBOUND_EMAIL_DOMAIN` (MX records). Create a webhook for `email.received` pointing to `https://<app>/api/v1/webhooks/resend`, and set `RESEND_WEBHOOK_SECRET` to its `whsec_…` signing secret. Svix signatures and timestamps (±5 min) are verified. If the event carries no text body, the app fetches it with `RESEND_API_KEY`.
-- **Any other provider or forwarder** (Cloudflare Email Workers, Mailgun routes, SES → Lambda): POST `{message_id, to, from, subject, text}` to `/api/v1/webhooks/inbound` with headers `x-bb-timestamp` and `x-bb-signature: sha256=HMAC_SHA256(INBOUND_WEBHOOK_SECRET, "<ts>.<raw body>")`.
-- **Duplicate deliveries** are de-duplicated by provider message ID. The interpreter is never run twice for the same message.
+Every send still goes through `validateRecipient`, which allows only the event's own guests or its host.
+Each logical email has an idempotency key, so retries never double-send. Transient SMTP failures are
+retried with backoff; a refused address or a wrong app password is logged as permanent and shown, never
+reported as sent.
 
-> Status: both webhook adapters are unit-tested (signature checks, replay window, deduplication). The Resend inbound path has **not** been checked against a live Resend account; outbound live email has not been sent from this build either. See *Limitations*.
+## 8. Replies and the reply-back
+
+- **Where replies go.** Each guest's invitation has `Reply-To: your.account+<guest-token>@gmail.com`.
+  Gmail delivers it to the same inbox; the token identifies the guest (the From header is never trusted).
+- **How the app reads them.** Over IMAP with the same app password. Every scheduler run, and every
+  dashboard refresh (at most every `IMAP_POLL_SECONDS`), the app looks only at **unread messages
+  addressed to a `+token` address** from the last three days. Your other mail is never read or marked.
+  Each reply is processed once (keyed by its Message-ID), then marked read. A reply that fails for a
+  temporary reason stays unread and is tried again.
+- **The reply-back.** After a clear reply the guest gets one confirmation from the same inbox, in their name:
+  - attending: "We have recorded: Attending: yes, you and 1 guest (party of 2)", each person's dietary
+    requirement, and a note that seats are confirmed when RSVPs close (it never promises a seat);
+  - declining: "We have recorded that you will not be attending … we will not send you any reminders",
+    and that they can reply if plans change;
+  - an unclear reply gets the single clarification email instead; an opt-out gets nothing, ever.
+  A guest who changes their answer gets a new confirmation of the new answer. This is the one email a
+  declining guest receives after declining; reminders, clarifications and waitlist notices never go to them.
+- **Resend instead of Gmail** (needs a domain you own): set `EMAIL_PROVIDER=resend`, `RESEND_API_KEY`,
+  `EMAIL_FROM`, `INBOUND_EMAIL_DOMAIN`, and point a Resend `email.received` webhook at
+  `/api/v1/webhooks/resend` with `RESEND_WEBHOOK_SECRET`. Any other forwarder can POST to the signed
+  generic webhook `/api/v1/webhooks/inbound` (see docs/API.md).
+
+> Status: the Gmail sender and inbox reader are covered by automated tests with simulated SMTP and IMAP
+> (`tests/gmail-confirmation.test.ts`). They have **not** yet been run against a real Gmail account, because
+> that needs your app password. The first live run is the check; see *Limitations*.
 
 ## 9. Deploy (Vercel + Supabase)
 
@@ -235,7 +272,7 @@ No savings figures are shown, because none have been measured.
 
 ## Limitations
 
-- **Live email is unverified.** Real outbound email through Resend and the Resend inbound webhook have not been tested end to end; that needs a verified domain and an account.
+- **Live email is unverified.** Sending through Gmail and reading replies over IMAP have not been run against a real account yet (that needs your app password); the Resend path also needs a verified domain.
 - **Gemini is unmeasured.** Its accuracy on the evaluation dataset has not been measured yet; run `npm run eval:gemini` with a key. Without a key, replies are read by the deterministic offline interpreter. It is conservative (anything unclear goes to clarification) but less flexible than an LLM.
 - **Rate limits are per instance**, so they are not shared across serverless instances.
 - **Mock-mode deployments have no authentication**, by design, so automated assessors can use the public deployment. Do not put real guest data in a mock-mode deployment.

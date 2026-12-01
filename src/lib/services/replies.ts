@@ -17,7 +17,8 @@ import { AppError, isAppError } from "@/lib/errors";
 import type { EventRow, GuestRow } from "@/lib/types";
 import { parseRsvpReply, type Decision } from "./ai/parse";
 import { dispatchEmail, replyToAddress } from "./email/dispatch";
-import { clarificationEmail } from "./email/templates";
+import { clarificationEmail, confirmationEmail } from "./email/templates";
+import { attendeeLabel, buildPartyAttendees } from "./dietary";
 import { audit, eventNow, findGuestByCode, getEventByCode, getEventById, getGuest } from "./repo";
 import { transitionGuest } from "./state";
 
@@ -178,6 +179,8 @@ export async function processStoredReply(ctx: AppContext, replyId: string) {
   });
 
   if (sendClarification) await sendClarificationEmail(ctx, ev, guest);
+  if ((result.decision.kind === "ATTEND" || result.decision.kind === "DECLINE") && !guest.do_not_contact)
+    await sendConfirmation(ctx, ev, guest, log.id, result.decision.kind);
   return {
     duplicate: false,
     reply_id: log.id,
@@ -260,6 +263,32 @@ async function applyDecision(db: AppContext["db"], g: GuestRow, d: Decision, now
       return { guest: next, sendClarification: !g.do_not_contact };
     }
   }
+}
+
+/**
+ * TOOL: send_confirmation
+ * Description: The reply-back after a clear answer (attending or declining): what was recorded, in
+ *   the guest's name. One per processed reply (key CONFIRMATION:<guest>:<reply>), never to an
+ *   opted-out guest, never for an ambiguous reply (that gets the clarification instead).
+ */
+export async function sendConfirmation(ctx: AppContext, ev: EventRow, g: GuestRow, replyId: string, kind: "ATTEND" | "DECLINE") {
+  const fresh = await getEventById(ctx.db, ev.id);
+  if (fresh.event_status !== "ACTIVE" || g.do_not_contact) return { status: "SKIPPED" as const };
+  const att = kind === "ATTEND" && g.party_size ? buildPartyAttendees(g.attendee_dietary_details ?? [], g.party_size - 1) : [];
+  const dietary = att
+    .map((a, i) => ({ who: i === 0 ? "You" : a.relation ? `Your ${a.relation}` : `Guest ${i}`, diet: attendeeLabel(a) }))
+    .filter((d) => d.diet !== "Not specified" || att.length > 1);
+  const t = confirmationEmail(fresh, g, kind, dietary);
+  return dispatchEmail(ctx, {
+    type: "CONFIRMATION",
+    event: fresh,
+    guest: g,
+    recipient: g.email,
+    subject: t.subject,
+    body: t.body,
+    replyTo: replyToAddress(ctx, g.response_token),
+    idempotencyKey: `CONFIRMATION:${g.id}:${replyId}`,
+  });
 }
 
 /**

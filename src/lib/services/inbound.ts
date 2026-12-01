@@ -47,7 +47,8 @@ export function verifySvix(secret: string | null, headers: Headers, body: string
 export function extractToken(addresses: unknown): string | null {
   const list = (Array.isArray(addresses) ? addresses : [addresses]).filter((a): a is string => typeof a === "string");
   for (const a of list) {
-    const m = a.match(/rsvp\+([A-Za-z0-9_-]{16,64})@/i);
+    // rsvp+<token>@domain (Resend) or <mailbox>+<token>@gmail.com (Gmail plus-addressing)
+    const m = a.match(/[A-Za-z0-9._%-]+\+([A-Za-z0-9_-]{16,64})@/i);
     if (m) return m[1];
   }
   return null;

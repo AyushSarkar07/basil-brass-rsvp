@@ -333,7 +333,7 @@ function Emails({ outbound, inbound }: { outbound: Email[]; inbound: Inbound[] }
   ]
     .filter((i) => filter === "ALL" || (filter === "INBOUND" ? i.kind === "in" : i.kind === "out" && i.e.email_type === filter))
     .sort((a, b) => new Date(b.at).getTime() - new Date(a.at).getTime());
-  const types = ["ALL", "INVITATION", "REMINDER", "CLARIFICATION", "WAITLIST", "VIP_ESCALATION", "FINAL_REPORT", "INBOUND"];
+  const types = ["ALL", "INVITATION", "REMINDER", "CLARIFICATION", "CONFIRMATION", "WAITLIST", "VIP_ESCALATION", "FINAL_REPORT", "INBOUND"];
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap gap-2">

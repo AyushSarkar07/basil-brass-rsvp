@@ -15,7 +15,7 @@ import { audit } from "../repo";
 
 export const INLINE_ATTEMPTS = 3;
 export const MAX_TOTAL_ATTEMPTS = 6;
-const GUEST_TYPES: EmailType[] = ["INVITATION", "REMINDER", "CLARIFICATION", "WAITLIST"];
+const GUEST_TYPES: EmailType[] = ["INVITATION", "REMINDER", "CLARIFICATION", "CONFIRMATION", "WAITLIST"];
 const HOST_TYPES: EmailType[] = ["VIP_ESCALATION", "FINAL_REPORT", "VALIDATION_FAILURE"];
 
 export interface RecipientCheck {
@@ -45,7 +45,9 @@ export async function validateRecipient(
     if (f.email.toLowerCase() !== to) return { allowed: false, reason: "recipient is not the guest's listed address" };
     if (f.do_not_contact) return { allowed: false, reason: "guest opted out (do_not_contact)" };
     // State gate, re-read at send time: e.g. a guest who declined a moment ago never gets a reminder.
-    if (f.reply_status === "DECLINED" || f.final_status === "DECLINED") return { allowed: false, reason: "guest declined" };
+    // A guest who declined gets exactly one email after it: the confirmation of that decline.
+    if ((f.reply_status === "DECLINED" || f.final_status === "DECLINED") && p.type !== "CONFIRMATION") return { allowed: false, reason: "guest declined" };
+    if (p.type === "CONFIRMATION" && !["ATTENDING", "DECLINED"].includes(f.reply_status)) return { allowed: false, reason: "nothing clear to confirm" };
     if (p.type === "REMINDER" && f.reply_status !== "PENDING") return { allowed: false, reason: "guest already replied" };
     if (p.type === "CLARIFICATION" && f.reply_status !== "AMBIGUOUS") return { allowed: false, reason: "guest is not awaiting clarification" };
     if (p.type === "WAITLIST" && f.final_status !== "WAITLISTED") return { allowed: false, reason: "guest is not waitlisted" };
@@ -82,13 +84,17 @@ export type DispatchResult =
 export async function dispatchEmail(ctx: AppContext, input: DispatchInput): Promise<DispatchResult> {
   const { db } = ctx;
   const recipient = input.recipient.trim().toLowerCase();
-  const check = await validateRecipient(db, {
+  const check: RecipientCheck = await validateRecipient(db, {
     type: input.type,
     recipient,
     event: input.event,
     guest: input.guest,
     hostEmailOverride: input.hostEmailOverride,
   });
+  if (check.allowed && ctx.config.emailMode === "live" && isReservedDomain(recipient)) {
+    check.allowed = false;
+    check.reason = "reserved test domain: not a real mailbox";
+  }
   const now = ctx.clock.now();
   if (!check.allowed) {
     await db.query(
@@ -157,6 +163,21 @@ export async function sendClaimed(ctx: AppContext, row: EmailLogRow): Promise<Di
   return { status, emailId: row.id, errorCode: lastErr.code };
 }
 
+/**
+ * Where a guest's reply goes. Gmail: plus-addressing on the sending account (name+<token>@gmail.com),
+ * so replies land in the same inbox and the token identifies the guest. Resend: rsvp+<token>@INBOUND_EMAIL_DOMAIN.
+ */
 export function replyToAddress(ctx: AppContext, token: string): string {
-  return `rsvp+${token}@${ctx.config.inboundDomain}`;
+  const c = ctx.config;
+  if (c.emailProvider === "gmail" && c.gmailUser && c.gmailUser.includes("@")) {
+    const [local, domain] = c.gmailUser.split("@");
+    return `${local.split("+")[0]}+${token}@${domain}`;
+  }
+  return `rsvp+${token}@${c.inboundDomain}`;
+}
+
+/** Reserved/test domains that can never reach a person (RFC 2606/6761). Live mode never sends to them. */
+export function isReservedDomain(email: string): boolean {
+  const d = email.trim().toLowerCase().split("@")[1] ?? "";
+  return /(^|\.)(example\.(com|org|net)|example|test|invalid|localhost|local)$/.test(d);
 }

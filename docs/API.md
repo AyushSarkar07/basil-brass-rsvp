@@ -103,7 +103,7 @@ Request: `{ "guest_id": "G001", "text": "Yes, I'll attend with my wife. I am veg
 }
 ```
 
-`decision` ∈ `ATTEND | DECLINE | AMBIGUOUS | UNSUBSCRIBE`. Errors: `INVALID_REPLY` 400, `GUEST_NOT_FOUND` / `EVENT_NOT_FOUND` 404,
+`decision` ∈ `ATTEND | DECLINE | AMBIGUOUS | UNSUBSCRIBE`. ATTEND and DECLINE trigger one `CONFIRMATION` email to the guest (the reply-back); AMBIGUOUS triggers the single `CLARIFICATION`; UNSUBSCRIBE sends nothing. Errors: `INVALID_REPLY` 400, `GUEST_NOT_FOUND` / `EVENT_NOT_FOUND` 404,
 `EVENT_NOT_STARTED` / `EVENT_ALREADY_CLOSED` 409 (reply stored, not applied), `AI_PARSE_FAILED` 502 (reply stored, guest flagged for review, transient failures retried by the scheduler).
 
 ## POST /api/v1/events/{event_id}/finalize
@@ -125,7 +125,7 @@ Before closure: `409 EVENT_NOT_STARTED` with `retryable: true` (runs due jobs fi
 
 ## GET|POST /api/v1/scheduler/run
 
-Runs every due job (all events), retries failed emails whose backoff elapsed, retries transient AI failures, purges expired raw replies.
+Checks the Gmail inbox for new replies (live Gmail mode), runs every due job (all events), retries failed emails whose backoff elapsed, retries transient AI failures, purges expired raw replies.
 Point Vercel Cron / an external cron here every minute. Protected by `Authorization: Bearer $CRON_SECRET` when set (required in live mode).
 
 ## Inbound email webhooks

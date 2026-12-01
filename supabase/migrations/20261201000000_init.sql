@@ -64,7 +64,7 @@ create table if not exists email_logs (
   event_code text,
   guest_code text,
   email_type text not null
-    check (email_type in ('INVITATION','REMINDER','CLARIFICATION','WAITLIST','VIP_ESCALATION','FINAL_REPORT','VALIDATION_FAILURE')),
+    check (email_type in ('INVITATION','REMINDER','CLARIFICATION','CONFIRMATION','WAITLIST','VIP_ESCALATION','FINAL_REPORT','VALIDATION_FAILURE')),
   recipient text not null,
   reply_to text,
   subject text not null,

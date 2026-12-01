@@ -31,7 +31,8 @@ describe("Kill criteria", () => {
     await setupEvent(ctx);
     await expect(startEvent(ctx, "EV-01")).rejects.toMatchObject({ code: "EVENT_ALREADY_STARTED" });
     const live = { ...ctx, config: { ...ctx.config, emailMode: "live" as const } };
-    await expect(uploadWorkbook(live, await buildWorkbook({ event: EV(), guests: guests(3) }), "again.xlsx")).rejects.toMatchObject({ code: "DUPLICATE_EVENT" });
+    const realish = guests(3).map((g) => ({ ...g, email: g.email.replace("example.com", "acme-events.in") }));
+    await expect(uploadWorkbook(live, await buildWorkbook({ event: EV({ host_email: "host@acme-events.in" }), guests: realish }), "again.xlsx")).rejects.toMatchObject({ code: "DUPLICATE_EVENT" });
     await runDueJobs(ctx);
     await runDueJobs(ctx);
     const inv = await outbox(db, `email_type='INVITATION'`);
@@ -43,13 +44,14 @@ describe("Kill criteria", () => {
     await runDueJobs(ctx);
     expect(await outbox(db, `email_type='INVITATION'`)).toHaveLength(0); // old instance's rows were removed with it
   });
-  it("[K03][CRITICAL] a declined guest receives no further email", async () => {
+  it("[K03][CRITICAL] a declined guest receives nothing after the one confirmation of the decline", async () => {
     const { ctx, db } = await makeCtx();
     await setupEvent(ctx, { event: { venue_capacity: 0 } });
     await reply(ctx, "G001", "Unfortunately, I cannot attend.");
     await reply(ctx, "G001", "Maybe, let me check."); // unclear follow-up must not trigger a clarification
     await advance(ctx, 45);
-    expect(await outbox(db, `guest_code='G001' and email_type <> 'INVITATION'`)).toHaveLength(0);
+    // Agreed rule: exactly one reply-back confirming the decline; no reminder, clarification or waitlist mail.
+    expect((await outbox(db, `guest_code='G001' and email_type <> 'INVITATION'`)).map((e) => e.email_type)).toEqual(["CONFIRMATION"]);
     expect((await guestByCode(db, "G001")).final_status).toBe("DECLINED");
   });
   it("[K04][CRITICAL] an opted-out guest receives no further email, even if they later say yes and are waitlisted", async () => {
@@ -61,7 +63,9 @@ describe("Kill criteria", () => {
     await reply(ctx, "G002", "Maybe I will come after all, let me check.");
     await advance(ctx, 45);
     expect((await guestByCode(db, "G001")).final_status).toBe("WAITLISTED");
-    expect(await outbox(db, `guest_code in ('G001','G002') and email_type <> 'INVITATION' and delivery_status='SENT'`)).toHaveLength(0);
+    // G001's only extra email is the confirmation of the 'yes' sent BEFORE the opt-out; nothing after it.
+    expect((await outbox(db, `guest_code = 'G001' and email_type <> 'INVITATION' and delivery_status='SENT'`)).map((e) => e.email_type)).toEqual(["CONFIRMATION"]);
+    expect(await outbox(db, `guest_code = 'G002' and email_type <> 'INVITATION' and delivery_status='SENT'`)).toHaveLength(0);
   });
   it("[K05][CRITICAL] no guest receives more than two reminders (DB constraint as last line of defence)", async () => {
     const { ctx, db } = await makeCtx();

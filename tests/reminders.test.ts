@@ -34,12 +34,13 @@ describe("Reminders", () => {
     expect((await guestByCode(db, "G001")).reminder_count).toBe(2);
     expect(planSchedule(new Date(0), 10, 120).reminders).toHaveLength(2);
   });
-  it("[T31][CRITICAL] no reminder after a decline", async () => {
+  it("[T31][CRITICAL] no reminder after a decline (only the one confirmation of the decline)", async () => {
     const { ctx, db } = await makeCtx();
     await setupEvent(ctx);
     await reply(ctx, "G001", "Unfortunately, I cannot attend.");
     await advance(ctx, 45);
-    expect(await outbox(db, `guest_code = 'G001' and email_type <> 'INVITATION'`)).toHaveLength(0);
+    const after = await outbox(db, `guest_code = 'G001' and email_type <> 'INVITATION'`);
+    expect(after.map((e) => e.email_type)).toEqual(["CONFIRMATION"]);
   });
   it("[T32][CRITICAL] no reminder after opt-out", async () => {
     const { ctx, db } = await makeCtx();

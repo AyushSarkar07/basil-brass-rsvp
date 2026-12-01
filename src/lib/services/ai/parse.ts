@@ -28,9 +28,12 @@ export type Decision =
 export function cleanReplyText(raw: string): string {
   const lines = raw.replace(/\r\n/g, "\n").split("\n");
   const out: string[] = [];
-  for (const line of lines) {
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
     if (/^\s*>/.test(line)) continue;
     if (/^\s*On .{3,200}wrote:\s*$/i.test(line)) break;
+    // Gmail often wraps the attribution: "On Mon, 1 Dec 2026 at 10:00, Name <a@b.com>" / "wrote:"
+    if (/^\s*On .{3,200}$/i.test(line) && /^\s*wrote:\s*$/i.test(lines[i + 1] ?? "")) break;
     if (/^\s*-{2,}\s*Original Message\s*-{2,}/i.test(line)) break;
     if (/^\s*From:\s.+/i.test(line) && out.length > 0) break;
     if (/^\s*--\s*$/.test(line)) break;

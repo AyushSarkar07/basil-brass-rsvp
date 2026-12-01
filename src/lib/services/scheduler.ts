@@ -12,6 +12,7 @@ import { sendAllInvitations } from "./events";
 import { closeAndFinalizeEvent } from "./finalize";
 import { runReminderRound } from "./reminders";
 import { processStoredReply } from "./replies";
+import { pollInbound } from "./inbound-gmail";
 import { audit, eventNow, getEventById, getGuest, isWindowOpen } from "./repo";
 
 const STALE_LOCK_MS = 5 * 60_000;
@@ -21,6 +22,7 @@ export interface SchedulerRunResult {
   emails_retried: number;
   replies_retried: number;
   failures: number;
+  inbox?: { polled: boolean; processed: number; skipped: number; errors: number };
 }
 
 async function dueJobs(ctx: AppContext, eventId?: string): Promise<(JobRow & { clock_offset_minutes: number })[]> {
@@ -72,8 +74,10 @@ async function runJob(ctx: AppContext, job: JobRow): Promise<{ status: "DONE" | 
  *   and transient reply-interpretation failures. Error codes: SCHEDULER_FAILURE (per job, recorded).
  * Retry: each job up to max_attempts with exponential backoff. Safe to call concurrently: yes.
  */
-export async function runDueJobs(ctx: AppContext, opts: { eventId?: string } = {}): Promise<SchedulerRunResult> {
+export async function runDueJobs(ctx: AppContext, opts: { eventId?: string; forcePoll?: boolean } = {}): Promise<SchedulerRunResult> {
   const result: SchedulerRunResult = { jobs_run: [], emails_retried: 0, replies_retried: 0, failures: 0 };
+  // Replies first, so a guest who answered just before a reminder round is not reminded.
+  result.inbox = await pollInbound(ctx, { force: opts.forcePoll });
   for (let iter = 0; iter < 20; iter++) {
     const jobs = await dueJobs(ctx, opts.eventId);
     if (!jobs.length) break;
@@ -128,6 +132,7 @@ async function retryFailedEmails(ctx: AppContext, eventId?: string): Promise<num
     let ok = (await validateRecipient(ctx.db, { type: row.email_type, recipient: row.recipient, event: ev, guest, hostEmailOverride: row.recipient })).allowed;
     if (ok && ev && guest && row.email_type === "REMINDER") ok = isWindowOpen(ctx, ev) && guest.reply_status === "PENDING";
     if (ok && ev && guest && row.email_type === "CLARIFICATION") ok = ev.event_status === "ACTIVE" && guest.reply_status === "AMBIGUOUS";
+    if (ok && guest && row.email_type === "CONFIRMATION") ok = !guest.do_not_contact;
     if (ok && ev && guest && row.email_type === "INVITATION") ok = ev.event_status === "ACTIVE";
     if (!ok) {
       await ctx.db.query(`update email_logs set delivery_status = 'BLOCKED', error_code = 'NO_LONGER_ELIGIBLE', next_attempt_at = null where id = $1`, [row.id]);

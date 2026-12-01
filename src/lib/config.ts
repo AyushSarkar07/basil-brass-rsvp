@@ -4,6 +4,7 @@
  */
 export type EmailMode = "mock" | "live";
 export type AiProviderName = "gemini" | "heuristic";
+export type EmailProviderName = "gmail" | "resend";
 
 export interface AppConfig {
   emailMode: EmailMode;
@@ -16,6 +17,10 @@ export interface AppConfig {
   aiConfidenceThreshold: number;
   aiCostPerMInputUsd: number;
   aiCostPerMOutputUsd: number;
+  emailProvider: EmailProviderName;
+  gmailUser: string | null;
+  gmailAppPassword: string | null;
+  imapPollSeconds: number;
   resendApiKey: string | null;
   emailFrom: string;
   inboundDomain: string;
@@ -60,8 +65,13 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     aiConfidenceThreshold: num(env.AI_CONFIDENCE_THRESHOLD, 0.7),
     aiCostPerMInputUsd: num(env.AI_COST_PER_M_INPUT_USD, 0.3),
     aiCostPerMOutputUsd: num(env.AI_COST_PER_M_OUTPUT_USD, 2.5),
+    emailProvider: env.EMAIL_PROVIDER === "resend" || (env.EMAIL_PROVIDER !== "gmail" && !str(env.GMAIL_USER) && str(env.RESEND_API_KEY)) ? "resend" : "gmail",
+    gmailUser: str(env.GMAIL_USER)?.toLowerCase() ?? null,
+    // Google shows app passwords in groups of four; spaces are not part of the password.
+    gmailAppPassword: str(env.GMAIL_APP_PASSWORD)?.replace(/\s+/g, "") ?? null,
+    imapPollSeconds: num(env.IMAP_POLL_SECONDS, 20),
     resendApiKey: str(env.RESEND_API_KEY),
-    emailFrom: str(env.EMAIL_FROM) ?? "Basil & Brass <rsvp@example.com>",
+    emailFrom: str(env.EMAIL_FROM) ?? (str(env.GMAIL_USER) ? `Basil & Brass <${str(env.GMAIL_USER)}>` : "Basil & Brass <rsvp@example.com>"),
     inboundDomain: str(env.INBOUND_EMAIL_DOMAIN) ?? "rsvp.basilandbrass.test",
     inboundWebhookSecret: str(env.INBOUND_WEBHOOK_SECRET),
     resendWebhookSecret: str(env.RESEND_WEBHOOK_SECRET),

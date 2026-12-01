@@ -102,3 +102,37 @@ export function validationFailureEmail(eventCode: string | null, filename: strin
       `Problems found:\n${list}\n\nPlease correct the workbook and upload it again.\n\n— Basil & Brass RSVP system`,
   };
 }
+
+/** The reply-back after a clear answer. It confirms what was recorded and never promises a seat. */
+export function confirmationEmail(
+  ev: Ev,
+  g: Pick<GuestRow, "name" | "party_size" | "plus_one_count">,
+  kind: "ATTEND" | "DECLINE",
+  dietary: { who: string; diet: string }[] = [],
+) {
+  if (kind === "DECLINE") {
+    return {
+      subject: `[${ev.event_id}] RSVP received for ${ev.event_name}`,
+      body:
+        `Dear ${firstName(g.name)},\n\n` +
+        `Thank you for letting us know. We have recorded that you will not be attending ${ev.event_name}, ` +
+        `and we will not send you any reminders.\n\n` +
+        `If your plans change, just reply to this email before ${formatDeadline(ev.closes_at, ev.timezone)}.` +
+        SIGN,
+    };
+  }
+  const plus = g.plus_one_count ?? 0;
+  const party = plus === 0 ? "just you" : `you and ${plus} guest${plus === 1 ? "" : "s"} (party of ${g.party_size})`;
+  const diets = dietary.length ? `\nDietary requirements:\n${dietary.map((d) => `- ${d.who}: ${d.diet}`).join("\n")}\n` : "";
+  return {
+    subject: `[${ev.event_id}] RSVP received for ${ev.event_name}`,
+    body:
+      `Dear ${firstName(g.name)},\n\n` +
+      `Thank you for your reply. We have recorded:\n\n` +
+      `Attending: yes, ${party}\n` +
+      diets +
+      `\nSeats are confirmed when RSVPs close at ${formatDeadline(ev.closes_at, ev.timezone)}; ` +
+      `if the venue fills up we will write to you. If anything above is wrong, just reply to this email.` +
+      SIGN,
+  };
+}
