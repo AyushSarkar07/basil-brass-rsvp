@@ -53,8 +53,6 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
             </div>
             <nav aria-label="Footer" className="flex flex-wrap gap-x-6 gap-y-2 text-sm">
               <a href={SITE} className="link !text-ivory-100">Basil &amp; Brass website</a>
-              <Link href="/architecture" className="link !text-ivory-100">How it works</Link>
-              <Link href="/api-docs" className="link !text-ivory-100">API</Link>
             </nav>
           </div>
         </footer>

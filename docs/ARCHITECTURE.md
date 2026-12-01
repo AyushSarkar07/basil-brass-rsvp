@@ -5,7 +5,7 @@ scheduling, state, suppression, capacity, VIP priority, the report and every err
 only reads a guest's reply and describes it as schema-checked JSON. Decisions outside the rules
 (unanswered VIPs) go to a human — the event host.
 
-A rendered version of both diagrams is at `/architecture` in the running app.
+The rendered components map is in the submission images (`Basil-and-Brass-Components-Map.png`).
 
 ## One-page flow: Trigger → Input → Context → Processing → AI → Output
 

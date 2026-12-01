@@ -23,7 +23,7 @@ It emails **only** the listed guests and the event host. It never contacts the c
 > a priority. When a decision falls outside the rules, such as a VIP who never answered, the host makes it.
 
 - **Stack:** Next.js 16 (App Router), React 19, TypeScript, Tailwind CSS 4, Zod, Postgres (Supabase in production, embedded PGlite locally and in tests), Gemini, Resend, Vitest.
-- **Docs:** [docs/API.md](docs/API.md) · [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) · the `/architecture` and `/api-docs` pages in the app.
+- **Docs:** [docs/API.md](docs/API.md) · [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 ---
 
@@ -38,7 +38,6 @@ It emails **only** the listed guests and the event host. It never contacts the c
 | Email activity | → Email activity | Every outbound email (invitations, reminders, clarifications, waitlist notices, VIP escalations, final report) and every inbound reply with its interpretation. |
 | Final report | → Final report | The exact report as emailed, headcount, dietary summary, waitlist, no-replies, escalations, and **Text** / **CSV** export. |
 | Demo tools | → Demo tools (mock mode only) | Simulate any reply (11 presets including ambiguous, opt-out and prompt injection), advance time, run due jobs, close the window, delete a demo event. |
-| Architecture | `/architecture` | The trigger-to-output diagram and the five-layer model. |
 
 ## 2. Install
 
