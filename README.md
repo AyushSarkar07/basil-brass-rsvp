@@ -85,6 +85,7 @@ The same SQL is in `supabase/migrations/` for the Supabase SQL editor or CLI; re
 
 ```bash
 npm test                      # 119 Vitest tests, about 7 s (PGlite in memory, controllable clock, mock email)
+TEST_DATABASE_URL=postgres://user@localhost:5432/db npm test   # the same suite on a real PostgreSQL server
 npm run typecheck && npm run lint
 npm run harness               # independent HTTP harness against a running app (default http://localhost:3000)
 npm run harness -- --base-url https://your-deployment.vercel.app
@@ -188,7 +189,12 @@ permanent and shown, never reported as sent.
 > (`tests/google-oauth.test.ts`, `tests/gmail-confirmation.test.ts`). They have **not** yet been run against
 > a real Google account; the first live run is the check. See *Limitations*.
 
-## 9. Deploy (Vercel + Supabase)
+## 9. Deploy (Vercel + Postgres)
+
+**Live deployment:** https://basil-brass-rsvp-rho.vercel.app (mock mode, Neon Postgres via the Vercel
+Marketplace, which sets `DATABASE_URL` automatically). Verified with the HTTP harness: 33/33, twice.
+Any Postgres works the same way; Supabase steps below.
+
 
 1. **Supabase:** create a project. Copy the *Transaction pooler* connection string (port 6543) into `DATABASE_URL`. Tables, constraints and row-level security (on, with no policies, so the public anon key cannot read anything) are created on first request. You can also run `supabase/migrations/*.sql` in the SQL editor.
 2. **Vercel:** import the GitHub repository (framework: Next.js; defaults are fine). Set the environment variables:
