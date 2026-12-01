@@ -10,7 +10,7 @@ import type { EmailLogRow, EventRow, JobRow } from "@/lib/types";
 import { MAX_TOTAL_ATTEMPTS, sendClaimed, validateRecipient } from "./email/dispatch";
 import { sendAllInvitations } from "./events";
 import { closeAndFinalizeEvent } from "./finalize";
-import { bumpReminderCount, runReminderRound } from "./reminders";
+import { runReminderRound } from "./reminders";
 import { processStoredReply } from "./replies";
 import { audit, eventNow, getEventById, getGuest, isWindowOpen } from "./repo";
 
@@ -126,7 +126,7 @@ async function retryFailedEmails(ctx: AppContext, eventId?: string): Promise<num
     const ev = row.event_id ? await getEventById(ctx.db, row.event_id) : null;
     const guest = row.guest_id ? await getGuest(ctx.db, row.guest_id) : null;
     let ok = (await validateRecipient(ctx.db, { type: row.email_type, recipient: row.recipient, event: ev, guest, hostEmailOverride: row.recipient })).allowed;
-    if (ok && ev && guest && row.email_type === "REMINDER") ok = isWindowOpen(ctx, ev) && guest.reply_status === "PENDING" && guest.reminder_count < 2;
+    if (ok && ev && guest && row.email_type === "REMINDER") ok = isWindowOpen(ctx, ev) && guest.reply_status === "PENDING";
     if (ok && ev && guest && row.email_type === "CLARIFICATION") ok = ev.event_status === "ACTIVE" && guest.reply_status === "AMBIGUOUS";
     if (ok && ev && guest && row.email_type === "INVITATION") ok = ev.event_status === "ACTIVE";
     if (!ok) {
@@ -135,9 +135,8 @@ async function retryFailedEmails(ctx: AppContext, eventId?: string): Promise<num
     }
     const claimed = await ctx.db.query<EmailLogRow>(`update email_logs set delivery_status = 'SENDING' where id = $1 and delivery_status = 'FAILED_RETRYABLE' returning *`, [row.id]);
     if (!claimed[0]) continue;
-    const r = await sendClaimed(ctx, claimed[0]);
+    await sendClaimed(ctx, claimed[0]);
     n++;
-    if (r.status === "SENT" && row.email_type === "REMINDER" && guest) await bumpReminderCount(ctx, guest.id);
   }
   return n;
 }
@@ -145,9 +144,10 @@ async function retryFailedEmails(ctx: AppContext, eventId?: string): Promise<num
 async function retryFailedReplies(ctx: AppContext, eventId?: string): Promise<number> {
   const rows = await ctx.db.query<{ id: string; event_id: string }>(
     `select r.id, r.event_id from reply_logs r join events e on e.id = r.event_id
-     where r.processing_status = 'FAILED' and r.error_code = 'AI_PARSE_FAILED' and r.attempts < 3 and e.event_status = 'ACTIVE'
+     where ((r.processing_status = 'FAILED' and r.error_code = 'AI_PARSE_FAILED_TRANSIENT') or (r.processing_status = 'PROCESSING' and r.locked_at < $2))
+       and r.attempts < 3 and e.event_status = 'ACTIVE'
        and ($1::uuid is null or r.event_id = $1::uuid) limit 20`,
-    [eventId ?? null],
+    [eventId ?? null, new Date(ctx.clock.now().getTime() - 5 * 60_000)],
   );
   let n = 0;
   for (const r of rows) {

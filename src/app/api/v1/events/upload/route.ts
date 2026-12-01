@@ -20,10 +20,9 @@ export const POST = route(async (ctx, req) => {
   const file = form.get("file");
   if (!file || typeof file === "string") throw new AppError("INVALID_FILE", "No file was uploaded in the 'file' field.");
   const bytes = new Uint8Array(await file.arrayBuffer());
-  const replace = [form.get("replace"), url.searchParams.get("replace")].some((v) => v === "true" || v === "1");
   const validateOnly = [form.get("validate_only"), url.searchParams.get("validate_only")].some((v) => v === "true" || v === "1");
   try {
-    const { wb, event } = await uploadWorkbook(ctx, bytes, file.name || null, { replace, validateOnly });
+    const { wb, event } = await uploadWorkbook(ctx, bytes, file.name || null, { validateOnly });
     return ok(
       {
         event: {
@@ -37,7 +36,10 @@ export const POST = route(async (ctx, req) => {
           event_status: event ? event.event_status : null,
         },
         guests: wb.guests.map((g) => ({ guest_id: g.guest_id, name: g.name, email: g.email, vip: g.vip })),
-        warnings: wb.warnings,
+        warnings: event?.replaced_previous
+          ? [...wb.warnings, `An earlier ${event.replaced_previous} instance of ${wb.event.event_id} was replaced (mock mode only; live mode rejects this with DUPLICATE_EVENT).`]
+          : wb.warnings,
+        replaced_previous: event?.replaced_previous ?? null,
         status: "validated",
         message: validateOnly ? "Workbook validated successfully (not saved)" : "Workbook validated successfully",
         next: validateOnly ? null : `POST /api/v1/events/${encodeURIComponent(wb.event.event_id)}/start`,

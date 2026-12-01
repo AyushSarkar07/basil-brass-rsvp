@@ -3,6 +3,7 @@ import type { Db } from "@/lib/db";
 import type { EmailLogRow, EventRow, GuestRow, JobRow } from "@/lib/types";
 import { allocateEventCapacity } from "./allocation";
 import { attendeeLabel, buildPartyAttendees } from "./dietary";
+import { notificationDelivery } from "./finalize";
 import { eventNow, getEventByCode, listGuests } from "./repo";
 
 export function publicEvent(ctx: AppContext, ev: EventRow) {
@@ -111,6 +112,7 @@ export async function getEventStatus(ctx: AppContext, code: string) {
     event: publicEvent(ctx, ev),
     counts: await eventCounts(ctx.db, ev, guests),
     capacity: projectedAllocation(ev, guests),
+    notifications: ev.event_status === "CLOSED" ? await notificationDelivery(ctx, ev.id) : null,
     jobs: jobs.map((j) => ({
       job_type: j.job_type,
       round: j.payload?.round ?? null,
@@ -132,7 +134,7 @@ export async function listEmails(db: Db, eventUuid: string) {
     email_type: r.email_type,
     guest_id: r.guest_code,
     recipient: r.recipient,
-    reply_to: r.reply_to,
+    reply_to: r.reply_to ? r.reply_to.replace(/rsvp\+[A-Za-z0-9_-]+@/, "rsvp+…@") : null, // response tokens are never exposed
     subject: r.subject,
     body: r.body,
     delivery_status: r.delivery_status,

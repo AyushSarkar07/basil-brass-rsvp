@@ -36,10 +36,19 @@ export async function validateRecipient(
   if (GUEST_TYPES.includes(p.type)) {
     if (!p.event || !p.guest) return { allowed: false, reason: "guest email without guest record" };
     if (p.guest.event_id !== p.event.id) return { allowed: false, reason: "guest does not belong to event" };
-    const fresh = await db.query<{ email: string; do_not_contact: boolean }>(`select email, do_not_contact from guests where id = $1 and event_id = $2`, [p.guest.id, p.event.id]);
-    if (!fresh[0]) return { allowed: false, reason: "guest not found" };
-    if (fresh[0].email.toLowerCase() !== to) return { allowed: false, reason: "recipient is not the guest's listed address" };
-    if (fresh[0].do_not_contact) return { allowed: false, reason: "guest opted out (do_not_contact)" };
+    const fresh = await db.query<{ email: string; do_not_contact: boolean; reply_status: string; final_status: string | null }>(
+      `select email, do_not_contact, reply_status, final_status from guests where id = $1 and event_id = $2`,
+      [p.guest.id, p.event.id],
+    );
+    const f = fresh[0];
+    if (!f) return { allowed: false, reason: "guest not found" };
+    if (f.email.toLowerCase() !== to) return { allowed: false, reason: "recipient is not the guest's listed address" };
+    if (f.do_not_contact) return { allowed: false, reason: "guest opted out (do_not_contact)" };
+    // State gate, re-read at send time: e.g. a guest who declined a moment ago never gets a reminder.
+    if (f.reply_status === "DECLINED" || f.final_status === "DECLINED") return { allowed: false, reason: "guest declined" };
+    if (p.type === "REMINDER" && f.reply_status !== "PENDING") return { allowed: false, reason: "guest already replied" };
+    if (p.type === "CLARIFICATION" && f.reply_status !== "AMBIGUOUS") return { allowed: false, reason: "guest is not awaiting clarification" };
+    if (p.type === "WAITLIST" && f.final_status !== "WAITLISTED") return { allowed: false, reason: "guest is not waitlisted" };
     return { allowed: true };
   }
   if (HOST_TYPES.includes(p.type)) {

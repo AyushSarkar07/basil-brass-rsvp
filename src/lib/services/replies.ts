@@ -32,6 +32,9 @@ export interface ReplyInput {
 
 interface ReplyLogRow {
   id: string;
+  seq: string | number;
+  received_at: Date;
+  effective_received_at: Date | null;
   processing_status: string;
   parsed_result: unknown;
   decision: string | null;
@@ -63,9 +66,15 @@ export async function receiveRsvpReply(ctx: AppContext, input: ReplyInput) {
   if (text.length > MAX_RAW_REPLY_CHARS) throw new AppError("INVALID_REPLY", `The reply exceeds ${MAX_RAW_REPLY_CHARS} characters.`);
   const { ev, guest } = await resolveGuest(ctx, input);
 
-  const messageId =
-    input.provider_message_id?.trim().slice(0, 300) ||
-    `${input.source}:${createHash("sha256").update(`${guest.id}\n${text.trim()}`).digest("hex").slice(0, 40)}`;
+  // Without a provider message ID, the fallback key covers accidental re-sends of the same text
+  // but still lets a guest change their answer back later (the key includes the reply sequence).
+  let messageId = input.provider_message_id?.trim().slice(0, 300) ?? "";
+  if (!messageId) {
+    const [{ n }] = await ctx.db.query<{ n: number }>(`select count(*)::int as n from reply_logs where guest_id = $1`, [guest.id]);
+    const last = (await ctx.db.query<{ raw_reply: string | null }>(`select raw_reply from reply_logs where guest_id = $1 order by seq desc limit 1`, [guest.id]))[0];
+    const seq = last && last.raw_reply?.trim() === text.trim() ? n - 1 : n;
+    messageId = `${input.source}:${createHash("sha256").update(`${guest.id}\n${seq}\n${text.trim()}`).digest("hex").slice(0, 40)}`;
+  }
 
   // De-duplicate before any processing: the unique key wins exactly once.
   const now = ctx.clock.now();
@@ -106,8 +115,23 @@ export async function processStoredReply(ctx: AppContext, replyId: string) {
   const { db } = ctx;
   const log = (await db.query<ReplyLogRow>(`select * from reply_logs where id = $1`, [replyId]))[0];
   if (!log || !log.guest_id || !log.event_id || log.raw_reply === null) throw new AppError("INVALID_REPLY", "Reply not found.");
-  const claimed = await db.query(`update reply_logs set attempts = attempts + 1 where id = $1 and processing_status in ('RECEIVED','FAILED') returning id`, [replyId]);
-  if (!claimed[0]) throw new AppError("DUPLICATE_WEBHOOK", "Reply already processed.");
+  // Atomic claim: exactly one worker moves the reply to PROCESSING (stale locks recover after 5 min).
+  const claimed = await db.query(
+    `update reply_logs set attempts = attempts + 1, processing_status = 'PROCESSING', locked_at = $2
+     where id = $1 and (processing_status in ('RECEIVED','FAILED') or (processing_status = 'PROCESSING' and locked_at < $3)) returning id`,
+    [replyId, ctx.clock.now(), new Date(ctx.clock.now().getTime() - 5 * 60_000)],
+  );
+  if (!claimed[0]) throw new AppError("DUPLICATE_WEBHOOK", "Reply already processed or being processed.");
+  // A newer reply from the same guest has already been applied: this older one must not override it.
+  const newer = await db.query(
+    `select 1 from reply_logs where guest_id = $1 and processing_status = 'PROCESSED' and seq > $2 limit 1`,
+    [log.guest_id, log.seq],
+  );
+  if (newer[0]) {
+    await db.query(`update reply_logs set processing_status = 'SUPERSEDED', processed_at = $2 where id = $1`, [log.id, ctx.clock.now()]);
+    await audit(db, { event_id: log.event_id, guest_id: log.guest_id, action: "REPLY_SUPERSEDED", reason: "a newer reply was already applied" });
+    throw new AppError("DUPLICATE_WEBHOOK", "A newer reply from this guest was already applied; this older reply was not.");
+  }
   const ev = await getEventById(db, log.event_id);
   let guest = await getGuest(db, log.guest_id);
 
@@ -137,7 +161,8 @@ export async function processStoredReply(ctx: AppContext, replyId: string) {
     [ev.id, guest.id, log.id, o.provider, o.model, o.latency_ms, o.input_tokens, o.output_tokens, o.provider === "gemini" ? cost : 0],
   );
 
-  const effNow = eventNow(ctx, ev);
+  // Decisions are timestamped when the guest replied (not when a retry ran), preserving seating priority.
+  const effNow = log.effective_received_at ? new Date(log.effective_received_at) : eventNow(ctx, ev);
   let sendClarification = false;
   guest = await db.tx(async (tx) => {
     const g = await getGuest(tx, guest.id);
@@ -146,7 +171,10 @@ export async function processStoredReply(ctx: AppContext, replyId: string) {
     await tx.query(`update reply_logs set processing_status='PROCESSED', parsed_result=$2, decision=$3, cleaned_reply=null, processed_at=$4, error_code=null where id=$1`, [
       log.id, { ...result.parse, interpreter: o.provider, decision: result.decision }, result.decision.kind, ctx.clock.now(),
     ]);
-    return updated.guest;
+    // Older replies still waiting for a retry are now obsolete.
+    await tx.query(`update reply_logs set processing_status = 'SUPERSEDED' where guest_id = $1 and processing_status in ('FAILED','RECEIVED') and seq < $2`, [g.id, log.seq]);
+    if (updated.guest.has_unprocessed_reply) await tx.query(`update guests set has_unprocessed_reply = false where id = $1`, [g.id]);
+    return (await getGuest(tx, g.id));
   });
 
   if (sendClarification) await sendClarificationEmail(ctx, ev, guest);
@@ -162,7 +190,8 @@ export async function processStoredReply(ctx: AppContext, replyId: string) {
 }
 
 async function markFailed(ctx: AppContext, replyId: string, guest: GuestRow, code: string, retryable = false) {
-  await ctx.db.query(`update reply_logs set processing_status='FAILED', error_code=$2, processed_at=$3 where id=$1`, [replyId, code, ctx.clock.now()]);
+  const stored = retryable && code === "AI_PARSE_FAILED" ? "AI_PARSE_FAILED_TRANSIENT" : code;
+  await ctx.db.query(`update reply_logs set processing_status='FAILED', error_code=$2, processed_at=$3 where id=$1`, [replyId, stored, ctx.clock.now()]);
   // Suppress reminders: the guest did reply; a human or a retry will resolve it.
   await ctx.db.query(`update guests set has_unprocessed_reply = true, updated_at = now() where id = $1`, [guest.id]);
   await audit(ctx.db, { event_id: guest.event_id, guest_id: guest.id, action: "REPLY_PROCESSING_FAILED", reason: code, next: { retryable } });
@@ -248,7 +277,7 @@ export async function sendClarificationEmail(ctx: AppContext, ev: EventRow, g: G
   );
   if (!claimed[0]) return { status: "SKIPPED" as const };
   const t = clarificationEmail(fresh, g);
-  return dispatchEmail(ctx, {
+  const r = await dispatchEmail(ctx, {
     type: "CLARIFICATION",
     event: fresh,
     guest: claimed[0],
@@ -258,4 +287,10 @@ export async function sendClarificationEmail(ctx: AppContext, ev: EventRow, g: G
     replyTo: replyToAddress(ctx, g.response_token),
     idempotencyKey: `CLARIFICATION:${g.id}`,
   });
+  if (r.status === "BLOCKED" || r.status === "FAILED_PERMANENT") {
+    // The guest never received it: do not report them as "no response to clarification".
+    await ctx.db.query(`update guests set clarification_sent = false, clarification_sent_at = null where id = $1`, [g.id]);
+    await audit(ctx.db, { event_id: g.event_id, guest_id: g.id, action: "CLARIFICATION_NOT_DELIVERED", reason: r.status });
+  }
+  return r;
 }

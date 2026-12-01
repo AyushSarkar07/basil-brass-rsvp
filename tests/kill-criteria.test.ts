@@ -30,12 +30,18 @@ describe("Kill criteria", () => {
     const { ctx, db } = await makeCtx();
     await setupEvent(ctx);
     await expect(startEvent(ctx, "EV-01")).rejects.toMatchObject({ code: "EVENT_ALREADY_STARTED" });
-    await expect(uploadWorkbook(ctx, await buildWorkbook({ event: EV(), guests: guests(3) }), "again.xlsx")).rejects.toMatchObject({ code: "DUPLICATE_EVENT" });
+    const live = { ...ctx, config: { ...ctx.config, emailMode: "live" as const } };
+    await expect(uploadWorkbook(live, await buildWorkbook({ event: EV(), guests: guests(3) }), "again.xlsx")).rejects.toMatchObject({ code: "DUPLICATE_EVENT" });
     await runDueJobs(ctx);
     await runDueJobs(ctx);
     const inv = await outbox(db, `email_type='INVITATION'`);
     expect(inv).toHaveLength(3);
     expect(new Set(inv.map((i) => i.recipient)).size).toBe(3);
+    // Mock mode: a re-upload replaces the old instance as a fresh DRAFT — still no invitation until started.
+    const r = await uploadWorkbook(ctx, await buildWorkbook({ event: EV(), guests: guests(3) }), "again.xlsx");
+    expect([r.event?.event_status, r.event?.replaced_previous]).toEqual(["DRAFT", "ACTIVE"]);
+    await runDueJobs(ctx);
+    expect(await outbox(db, `email_type='INVITATION'`)).toHaveLength(0); // old instance's rows were removed with it
   });
   it("[K03][CRITICAL] a declined guest receives no further email", async () => {
     const { ctx, db } = await makeCtx();

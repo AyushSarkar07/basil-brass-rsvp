@@ -1,5 +1,5 @@
 import { ok, rateLimit, requireAdmin, route, type Params } from "@/lib/http";
-import { closeAndFinalizeEvent } from "@/lib/services/finalize";
+import { closeAndFinalizeEvent, notificationDelivery } from "@/lib/services/finalize";
 import { getEventByCode } from "@/lib/services/repo";
 import { runDueJobs } from "@/lib/services/scheduler";
 
@@ -21,6 +21,7 @@ export const POST = route(async (ctx, req, { params }: Params<"eventId">) => {
     already_finalized: r.alreadyFinalized,
     event_status: r.event.event_status,
     total_headcount: r.report.total_headcount,
+    notifications: await notificationDelivery(ctx, r.event.id),
     report_text: r.report.text,
     report: r.report,
   });

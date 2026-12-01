@@ -40,6 +40,21 @@ export function classifyAtClose(g: GuestRow): { final: FinalStatus | "CANDIDATE"
   }
 }
 
+/** Delivery state of the host/waitlist notifications for an event — never hidden behind "ok". */
+export async function notificationDelivery(ctx: AppContext, eventUuid: string) {
+  const rows = await ctx.db.query<{ email_type: string; guest_code: string | null; delivery_status: string; error_code: string | null }>(
+    `select email_type, guest_code, delivery_status, error_code from email_logs where event_id = $1 and email_type in ('FINAL_REPORT','VIP_ESCALATION','WAITLIST') order by created_at`,
+    [eventUuid],
+  );
+  const report = rows.find((r) => r.email_type === "FINAL_REPORT");
+  const undelivered = rows.filter((r) => r.delivery_status !== "SENT");
+  return {
+    final_report: report?.delivery_status ?? "NOT_SENT",
+    all_delivered: !!report && undelivered.length === 0,
+    undelivered: undelivered.map((r) => ({ email_type: r.email_type, guest_id: r.guest_code, delivery_status: r.delivery_status, error_code: r.error_code })),
+  };
+}
+
 export async function closeAndFinalizeEvent(ctx: AppContext, eventUuid: string, opts: { early?: boolean; actor?: string } = {}) {
   const { db } = ctx;
   let ev = await getEventById(db, eventUuid);
@@ -126,7 +141,8 @@ export async function closeAndFinalizeEvent(ctx: AppContext, eventUuid: string, 
     throw new AppError("CAPACITY_ALLOCATION_FAILED", "Report headcount does not match allocation.");
   await db.query(`update events set report_text = $2, report_json = $3 where id = $1`, [ev.id, report.text, report]);
   const rt = finalReportEmail(ev, report.text);
-  await dispatchEmail(ctx, { type: "FINAL_REPORT", event: ev, guest: null, recipient: ev.host_email, subject: rt.subject, body: rt.body, idempotencyKey: `FINAL_REPORT:${ev.id}` });
+  const sent = await dispatchEmail(ctx, { type: "FINAL_REPORT", event: ev, guest: null, recipient: ev.host_email, subject: rt.subject, body: rt.body, idempotencyKey: `FINAL_REPORT:${ev.id}` });
+  if (sent.status !== "SENT") await audit(db, { event_id: ev.id, action: "FINAL_REPORT_NOT_DELIVERED", reason: sent.status, next: { retry: sent.status === "FAILED_RETRYABLE" } });
 
   // Step 8: CLOSED.
   const closed = await db.query<EventRow>(`update events set event_status = 'CLOSED', closed_at = $2 where id = $1 and event_status = 'CLOSING' returning *`, [ev.id, eventNow(ctx, ev)]);

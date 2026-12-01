@@ -49,6 +49,9 @@ export function requireAdmin(ctx: AppContext, req: Request) {
     throw new AppError("UNAUTHORIZED", "A valid admin bearer token is required in live mode.");
 }
 
+/** Read endpoints exposing guest data: open in mock mode, admin token required in live mode. */
+export const requireReader = requireAdmin;
+
 export function requireDemo(ctx: AppContext) {
   if (ctx.config.emailMode !== "mock") throw new AppError("DEMO_DISABLED", "Demo tools are disabled in live mode.");
 }
@@ -60,7 +63,7 @@ export function requireCron(ctx: AppContext, req: Request) {
     if (ctx.config.emailMode === "mock") return;
     throw new AppError("UNAUTHORIZED", "CRON_SECRET must be configured in live mode.");
   }
-  const token = bearer(req) ?? new URL(req.url).searchParams.get("secret");
+  const token = bearer(req); // header only — secrets in URLs end up in access logs
   if (!token || !safeEqual(token, secret)) throw new AppError("UNAUTHORIZED", "Invalid scheduler secret.");
 }
 

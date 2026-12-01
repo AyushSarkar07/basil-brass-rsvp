@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Cormorant_Garamond, Manrope } from "next/font/google";
 import Link from "next/link";
+import { AdminToken } from "@/components/AdminToken";
 import { getConfig } from "@/lib/config";
 import "./globals.css";
 
@@ -31,7 +32,8 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
               <Link href="/architecture" className="hover:text-brass-300">Architecture</Link>
               <Link href="/api-docs" className="hover:text-brass-300">API</Link>
             </nav>
-            <div className="ml-auto flex items-center gap-2 text-[0.7rem]">
+            <div className="ml-auto flex flex-wrap items-center gap-2 text-[0.7rem]">
+              {cfg.emailMode === "live" ? <AdminToken /> : null}
               <span className={`pill ${cfg.emailMode === "mock" ? "border-brass-400 text-brass-300" : "border-red-300 text-red-200"}`}>
                 {cfg.emailMode === "mock" ? "MOCK EMAIL — nothing is really sent" : "LIVE EMAIL"}
               </span>

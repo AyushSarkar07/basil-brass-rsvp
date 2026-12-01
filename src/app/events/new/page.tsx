@@ -18,7 +18,6 @@ export default function NewEvent() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<(ApiError & { host_notified?: boolean }) | null>(null);
   const [result, setResult] = useState<UploadOk | null>(null);
-  const [replace, setReplace] = useState(false);
 
   async function upload(f: File) {
     setFile(f);
@@ -27,7 +26,6 @@ export default function NewEvent() {
     setResult(null);
     const fd = new FormData();
     fd.append("file", f);
-    if (replace) fd.append("replace", "true");
     const r = await api<UploadOk & { host_notified?: boolean }>("/api/v1/events/upload", { method: "POST", body: fd });
     setBusy(false);
     if (r.ok) setResult(r);
@@ -83,10 +81,9 @@ export default function NewEvent() {
           <div className="eyebrow">Templates</div>
           <a className="btn btn-ghost w-full justify-center" href="/api/v1/template">Sample workbook (EV-01)</a>
           <a className="btn btn-ghost w-full justify-center" href="/api/v1/demo/workbook">Demo workbook (10 guests, 3 VIPs)</a>
-          <label className="flex items-start gap-2 pt-2 text-xs text-muted">
-            <input type="checkbox" checked={replace} onChange={(e) => setReplace(e.target.checked)} className="mt-0.5" />
-            Replace an existing event with the same event_id (mock mode only — for re-running demos).
-          </label>
+          <p className="pt-2 text-xs text-muted">
+            Mock mode: re-uploading an event_id replaces the earlier demo instance. Live mode refuses to re-run a started event so no guest is invited twice.
+          </p>
         </div>
       </div>
 

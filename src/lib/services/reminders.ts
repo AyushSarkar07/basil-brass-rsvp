@@ -27,6 +27,14 @@ export function isReminderEligible(g: GuestRow, round: number): boolean {
 
 export async function sendReminder(ctx: AppContext, ev: EventRow, g: GuestRow, round: number) {
   if (!isWindowOpen(ctx, ev) || !isReminderEligible(g, round)) return { status: "SKIPPED" as const };
+  // Atomic claim on the CURRENT guest row: a reply that arrived since the round started wins.
+  const claimed = await ctx.db.query<GuestRow>(
+    `update guests set reminder_count = reminder_count + 1, updated_at = now()
+     where id = $1 and reply_status = 'PENDING' and not do_not_contact and not has_unprocessed_reply
+       and reminder_count < $2 and reminder_count < ${MAX_REMINDERS} returning *`,
+    [g.id, round],
+  );
+  if (!claimed[0]) return { status: "SKIPPED" as const };
   const t = reminderEmail(ev, g, round);
   const r = await dispatchEmail(ctx, {
     type: "REMINDER",
@@ -38,12 +46,7 @@ export async function sendReminder(ctx: AppContext, ev: EventRow, g: GuestRow, r
     replyTo: replyToAddress(ctx, g.response_token),
     idempotencyKey: `REMINDER:${g.id}:${round}`,
   });
-  if (r.status === "SENT" && !r.duplicate) await bumpReminderCount(ctx, g.id);
   return r;
-}
-
-export async function bumpReminderCount(ctx: AppContext, guestUuid: string) {
-  await ctx.db.query(`update guests set reminder_count = reminder_count + 1, updated_at = now() where id = $1 and reminder_count < ${MAX_REMINDERS}`, [guestUuid]);
 }
 
 export async function runReminderRound(ctx: AppContext, ev: EventRow, round: number) {

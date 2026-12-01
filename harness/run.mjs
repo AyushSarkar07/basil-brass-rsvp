@@ -234,9 +234,15 @@ add("H21", "CRITICAL", "Starting twice does not re-invite → EVENT_ALREADY_STAR
   expectError(await start(ctx.neha), 409, "EVENT_ALREADY_STARTED");
   eq((await emails(ctx.neha)).filter((m) => m.email_type === "INVITATION").length, 1, "still one invitation");
 });
-add("H22", "HIGH", "Re-uploading a started event → DUPLICATE_EVENT", async (ctx) => {
-  truthy(ctx.neha, "depends on H17");
-  expectError(await upload(await workbook({ event: ev(ctx.neha), guests: [NEHA] })), 409, "DUPLICATE_EVENT");
+add("H22", "HIGH", "Re-uploading a started event: live → DUPLICATE_EVENT; mock → replaced as a fresh DRAFT (no invitation)", async (ctx, env) => {
+  const e = id("REUP");
+  cleanup.push(e);
+  await upload(await workbook({ event: ev(e), guests: [NEHA] }));
+  await start(e);
+  const r = await upload(await workbook({ event: ev(e), guests: [NEHA] }));
+  if (env.email_mode === "live") return expectError(r, 409, "DUPLICATE_EVENT");
+  eq([r.status, r.data.ok, r.data.event.event_status, r.data.replaced_previous], [201, true, "DRAFT", "ACTIVE"], "replaced");
+  eq((await emails(e)).filter((m) => m.email_type === "INVITATION").length, 0, "no invitation until started");
 });
 add("H23", "HIGH", "Unknown event → EVENT_NOT_FOUND", async () => {
   expectError(await http("GET", `/api/v1/events/NOPE-${RUN}`), 404, "EVENT_NOT_FOUND");
@@ -373,7 +379,7 @@ async function main() {
       detail = "demo tools disabled on target (live mode)";
     } else {
       try {
-        await c.fn(ctx);
+        await c.fn(ctx, health.data);
       } catch (e) {
         status = "FAIL";
         detail = e instanceof Fail ? e.message : `ERROR ${e?.message ?? e}`;

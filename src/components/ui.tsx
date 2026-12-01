@@ -3,8 +3,34 @@ import type { ReactNode } from "react";
 
 export type ApiError = { code: string; message: string; retryable?: boolean; next_action?: string; details?: { row?: number; column?: string; sheet?: string; message: string; code?: string }[] };
 
+const TOKEN_KEY = "bb_admin_token";
+export function getAdminToken(): string | null {
+  try {
+    return sessionStorage.getItem(TOKEN_KEY);
+  } catch {
+    return null;
+  }
+}
+export function setAdminToken(v: string) {
+  try {
+    if (v) sessionStorage.setItem(TOKEN_KEY, v);
+    else sessionStorage.removeItem(TOKEN_KEY);
+  } catch {
+    /* storage unavailable */
+  }
+}
+
 export async function api<T = Record<string, unknown>>(path: string, init?: RequestInit): Promise<T & { ok: boolean; error?: ApiError }> {
-  const res = await fetch(path, { cache: "no-store", ...init, headers: { ...(init?.body && typeof init.body === "string" ? { "content-type": "application/json" } : {}), ...init?.headers } });
+  const token = getAdminToken();
+  const res = await fetch(path, {
+    cache: "no-store",
+    ...init,
+    headers: {
+      ...(init?.body && typeof init.body === "string" ? { "content-type": "application/json" } : {}),
+      ...(token ? { authorization: `Bearer ${token}` } : {}),
+      ...init?.headers,
+    },
+  });
   try {
     return (await res.json()) as T & { ok: boolean; error?: ApiError };
   } catch {

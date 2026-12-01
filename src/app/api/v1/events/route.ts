@@ -1,4 +1,4 @@
-import { ok, route } from "@/lib/http";
+import { ok, route, requireReader } from "@/lib/http";
 import { publicEvent } from "@/lib/services/status";
 import type { EventRow } from "@/lib/types";
 
@@ -6,7 +6,8 @@ export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
 /** GET /api/v1/events — list events (most recent first) with headline counts. */
-export const GET = route(async (ctx) => {
+export const GET = route(async (ctx, req) => {
+  requireReader(ctx, req);
   const rows = await ctx.db.query<EventRow & { attending: number; seats: number; pending: number }>(
     `select e.*,
        (select count(*)::int from guests g where g.event_id = e.id and g.reply_status = 'ATTENDING') as attending,

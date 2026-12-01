@@ -3,7 +3,7 @@ import { Section } from "@/components/ui";
 export const metadata = { title: "API — Basil & Brass" };
 
 const ENDPOINTS: [string, string, string, string][] = [
-  ["POST", "/api/v1/events/upload", "multipart: file=<.xlsx> [replace=true] [validate_only=true]", "Validate the workbook and create a DRAFT event. Nothing is emailed."],
+  ["POST", "/api/v1/events/upload", "multipart: file=<.xlsx> [validate_only=true]", "Validate the workbook and create a DRAFT event. Nothing is emailed."],
   ["POST", "/api/v1/events/{event_id}/start", "—", "Send one invitation per guest; schedule reminders and closing."],
   ["GET", "/api/v1/events", "—", "List events."],
   ["GET", "/api/v1/events/{event_id}", "—", "Status, counts, projected capacity, job timeline. Runs due jobs."],

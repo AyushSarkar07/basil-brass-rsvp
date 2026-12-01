@@ -15,17 +15,19 @@ export function newResponseToken(): string {
  * TOOL: create_event
  * Description: Atomically persist a fully validated workbook as a DRAFT event with its guests.
  *   No email is sent and no job is scheduled here — a DRAFT event can never trigger invitations.
- * Input: ValidatedWorkbook (output of validate_event_workbook), filename, replace flag (mock mode only).
+ * Input: ValidatedWorkbook (output of validate_event_workbook), filename.
  * Output: the created event row. Error codes: DUPLICATE_EVENT, DATABASE_ERROR.
  * Retry: DATABASE_ERROR only. Side effects: inserts event + guests + audit in one transaction.
- * Safe to call twice: re-uploading a still-DRAFT event replaces it; a started event is never replaced
- *   (prevents duplicate invitations).
+ * Safe to call twice: re-uploading a still-DRAFT event replaces it. In LIVE mode a started event is never
+ *   replaced (DUPLICATE_EVENT — prevents real duplicate invitations). In MOCK mode (no real email) a
+ *   re-upload replaces the earlier instance so shared demo/assessment deployments can be re-run.
  */
-export async function createEvent(ctx: AppContext, wb: ValidatedWorkbook, filename: string | null, opts: { replace?: boolean } = {}): Promise<EventRow> {
-  return ctx.db.tx(async (db) => {
+export async function createEvent(ctx: AppContext, wb: ValidatedWorkbook, filename: string | null): Promise<EventRow & { replaced_previous?: string }> {
+  let replaced: string | undefined;
+  const ev = await ctx.db.tx(async (db) => {
     const existing = await findEventByCode(db, wb.event.event_id);
     if (existing) {
-      const canReplace = existing.event_status === "DRAFT" || (opts.replace && ctx.config.emailMode === "mock");
+      const canReplace = existing.event_status === "DRAFT" || ctx.config.emailMode === "mock";
       if (!canReplace)
         throw new AppError(
           "DUPLICATE_EVENT",
@@ -33,9 +35,10 @@ export async function createEvent(ctx: AppContext, wb: ValidatedWorkbook, filena
         );
       await db.query(`delete from events where id = $1`, [existing.id]);
       await audit(db, { action: "EVENT_REPLACED", previous: { event_id: existing.event_id, status: existing.event_status }, reason: "re-upload" });
+      replaced = existing.event_status;
     }
     const now = ctx.clock.now();
-    const [ev] = await db.query<EventRow>(
+    const [created] = await db.query<EventRow>(
       `insert into events (event_id, event_name, venue_capacity, host_email, reminder_gap_minutes, rsvp_window_minutes, created_at, total_invited, source_filename)
        values ($1,$2,$3,$4,$5,$6,$7,$8,$9) returning *`,
       [wb.event.event_id, wb.event.event_name, wb.event.venue_capacity, wb.event.host_email, wb.event.reminder_gap_minutes, wb.event.rsvp_window_minutes, now, wb.guests.length, filename?.slice(0, 200) ?? null],
@@ -45,15 +48,16 @@ export async function createEvent(ctx: AppContext, wb: ValidatedWorkbook, filena
       const chunk = wb.guests.slice(i, i + 500);
       const params: unknown[] = [];
       const values = chunk.map((g) => {
-        params.push(ev.id, g.guest_id, g.row_index, g.name, g.email, g.vip, newResponseToken());
+        params.push(created.id, g.guest_id, g.row_index, g.name, g.email, g.vip, newResponseToken());
         const b = params.length - 7;
         return `($${b + 1},$${b + 2},$${b + 3},$${b + 4},$${b + 5},$${b + 6},$${b + 7})`;
       });
       await db.query(`insert into guests (event_id, guest_id, row_index, name, email, vip, response_token) values ${values.join(",")}`, params);
     }
-    await audit(db, { event_id: ev.id, action: "EVENT_CREATED", next: { event_id: ev.event_id, guests: wb.guests.length, status: "DRAFT" } });
-    return ev;
+    await audit(db, { event_id: created.id, action: "EVENT_CREATED", next: { event_id: created.event_id, guests: wb.guests.length, status: "DRAFT" } });
+    return created;
   });
+  return replaced ? { ...ev, replaced_previous: replaced } : ev;
 }
 
 /** Planned job schedule relative to the first invitation (T = 0). Reminders strictly before the deadline. */

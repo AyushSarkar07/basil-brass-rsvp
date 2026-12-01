@@ -10,7 +10,7 @@ import { createEvent } from "./events";
  * exists, no job exists, and no guest is emailed. The host (if a valid host email was readable)
  * receives a single failure notice.
  */
-export async function uploadWorkbook(ctx: AppContext, bytes: Uint8Array, filename: string | null, opts: { replace?: boolean; validateOnly?: boolean } = {}) {
+export async function uploadWorkbook(ctx: AppContext, bytes: Uint8Array, filename: string | null, opts: { validateOnly?: boolean } = {}) {
   let wb: ValidatedWorkbook;
   try {
     wb = await validateEventWorkbook(bytes, filename ?? undefined);
@@ -34,6 +34,6 @@ export async function uploadWorkbook(ctx: AppContext, bytes: Uint8Array, filenam
     throw e;
   }
   if (opts.validateOnly) return { wb, event: null };
-  const event = await createEvent(ctx, wb, filename, { replace: opts.replace });
+  const event = await createEvent(ctx, wb, filename);
   return { wb, event };
 }

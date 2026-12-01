@@ -1,5 +1,5 @@
 import { AppError } from "@/lib/errors";
-import { ok, route, type Params } from "@/lib/http";
+import { ok, route, type Params, requireReader } from "@/lib/http";
 import { reportToCsv, type FinalReport } from "@/lib/services/report";
 import { getEventByCode } from "@/lib/services/repo";
 import { runDueJobs } from "@/lib/services/scheduler";
@@ -9,6 +9,7 @@ export const runtime = "nodejs";
 
 /** GET /api/v1/events/:eventId/report?format=json|text|csv — the stored final report. */
 export const GET = route(async (ctx, req, { params }: Params<"eventId">) => {
+  requireReader(ctx, req);
   const { eventId } = await params;
   let ev = await getEventByCode(ctx.db, eventId);
   if (ev.event_status === "ACTIVE" || ev.event_status === "CLOSING") {

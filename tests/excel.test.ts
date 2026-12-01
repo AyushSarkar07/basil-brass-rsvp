@@ -7,7 +7,7 @@ async function expectCode(p: Promise<unknown>, code: string, detail?: Partial<{ 
   try {
     await p;
   } catch (e) {
-    const err = e as { code: string; details?: { row?: number; column?: string }[] };
+    const err = e as Error & { code: string; details?: { row?: number; column?: string }[] };
     expect(err.code).toBe(code);
     if (detail) expect(err.details?.[0]).toMatchObject(detail);
     return err;
@@ -34,7 +34,7 @@ describe("Excel validation", () => {
     const g = guests(3);
     g[1].email = "";
     const err = await expectCode(validateEventWorkbook(await buildWorkbook({ guests: g })), "MISSING_GUEST_EMAIL", { row: 3, column: "email" });
-    expect((err as Error).message).toMatch(/^Guest G002 is missing an email address/);
+    expect(err.message).toMatch(/^Guest G002 is missing an email address/);
   });
   it("[T06][HIGH] rejects a missing host email", async () => {
     await expectCode(validateEventWorkbook(await buildWorkbook({ event: EV({ host_email: "" }) })), "MISSING_HOST_EMAIL", { row: 2, column: "host_email" });

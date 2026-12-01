@@ -95,6 +95,7 @@ create index if not exists email_logs_retry_idx on email_logs (delivery_status, 
 
 create table if not exists reply_logs (
   id uuid primary key default gen_random_uuid(),
+  seq bigserial not null,
   event_id uuid references events(id) on delete cascade,
   guest_id uuid references guests(id) on delete cascade,
   raw_reply text,
@@ -102,17 +103,19 @@ create table if not exists reply_logs (
   parsed_result jsonb,
   decision text,
   processing_status text not null default 'RECEIVED'
-    check (processing_status in ('RECEIVED','PROCESSED','FAILED','REJECTED_CLOSED','REJECTED_NOT_STARTED')),
+    check (processing_status in ('RECEIVED','PROCESSING','PROCESSED','FAILED','SUPERSEDED','REJECTED_CLOSED','REJECTED_NOT_STARTED')),
   error_code text,
   attempts integer not null default 0,
   source text not null default 'api',
   received_at timestamptz not null default now(),
   effective_received_at timestamptz,
   processed_at timestamptz,
+  locked_at timestamptz,
   provider_message_id text not null
 );
 create unique index if not exists reply_logs_provider_message_key on reply_logs (provider_message_id);
 create index if not exists reply_logs_event_idx on reply_logs (event_id, received_at);
+create index if not exists reply_logs_guest_idx on reply_logs (guest_id, received_at);
 
 create table if not exists audit_logs (
   id bigserial primary key,
