@@ -1,0 +1,6 @@
+.env*
+!.env.example
+.data
+harness/reports
+.next
+node_modules

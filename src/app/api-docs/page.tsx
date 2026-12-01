@@ -30,7 +30,7 @@ export default function ApiDocs() {
     <div className="space-y-6">
       <div className="rise">
         <div className="eyebrow">For integrations and automated assessment</div>
-        <h1 className="font-display text-4xl font-semibold text-forest-800">HTTP API</h1>
+        <h1 className="font-display text-4xl text-ink">HTTP API</h1>
         <p className="mt-1 max-w-3xl text-sm text-muted">
           Every response is JSON with <code>ok</code>. Errors are <code>{'{ ok: false, error: { code, message, retryable, attempts, next_action, details? } }'}</code>.
           In mock mode no authentication is needed; in live mode mutating endpoints need <code>Authorization: Bearer ADMIN_API_TOKEN</code>. Full reference: docs/API.md in the repository.

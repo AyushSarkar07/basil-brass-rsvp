@@ -46,7 +46,7 @@ export default function NewEvent() {
     <div className="space-y-6">
       <div className="rise">
         <div className="eyebrow">New event</div>
-        <h1 className="font-display text-4xl font-semibold text-forest-800">Upload the guest workbook</h1>
+        <h1 className="font-display text-4xl text-ink">Upload the guest workbook</h1>
         <p className="mt-1 max-w-2xl text-sm text-muted">
           The workbook needs a <b>Guests</b> sheet (guest_id, name, email, vip) and an <b>Event</b> sheet with exactly one row
           (event_id, event_name, venue_capacity, host_email, reminder_gap_minutes, rsvp_window_minutes). Nothing is emailed until you press Start.
@@ -74,7 +74,7 @@ export default function NewEvent() {
           className={`rise flex min-h-52 cursor-pointer flex-col items-center justify-center rounded-2xl border-2 border-dashed px-6 py-10 text-center transition-colors ${drag ? "border-brass-500 bg-ivory-50" : "border-ivory-300 bg-ivory-50/60 hover:border-brass-400"}`}
         >
           <input ref={input} type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" className="hidden" onChange={(e) => e.target.files?.[0] && upload(e.target.files[0])} />
-          <div className="font-display text-2xl text-forest-800">{busy ? "Validating…" : "Drop the .xlsx here"}</div>
+          <div className="font-display text-2xl text-ink">{busy ? "Validating…" : "Drop the .xlsx here"}</div>
           <div className="mt-1 text-sm text-muted">{file ? file.name : "or click to choose a file"}</div>
         </div>
         <div className="card space-y-3 p-5 text-sm">

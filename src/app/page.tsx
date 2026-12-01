@@ -1,6 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import { Bell } from "@/components/Bell";
 import { GmailConnect } from "@/components/GmailConnect";
 import { api, ErrorBox, fmtTime, Status, type ApiError } from "@/components/ui";
 
@@ -43,18 +44,23 @@ export default function Home() {
   const closed = events?.filter((e) => e.event_status === "CLOSED") ?? [];
 
   return (
-    <div className="space-y-10">
-      <section className="rise grid gap-6 rounded-2xl bg-forest-800 px-7 py-9 text-ivory-50 md:grid-cols-[1.4fr_1fr] md:items-end">
-        <div>
-          <div className="eyebrow !text-brass-300">Guest lists to final headcount</div>
-          <h1 className="mt-2 font-display text-4xl font-semibold leading-tight md:text-5xl">Every RSVP chased, read and counted. The host gets one exact number.</h1>
-          <p className="mt-3 max-w-xl text-sm text-ivory-200">
+    <div className="space-y-12">
+      <section className="grid gap-8 md:grid-cols-[1.15fr_1fr] md:items-stretch">
+        <div className="flex flex-col justify-center py-2">
+          <div className="eyebrow rise">Guest lists to final headcount</div>
+          <h1 className="rise mt-3 font-display text-[2.4rem] text-ink md:text-[3.6rem]">
+            Every RSVP chased, read and counted. <span className="text-muted">The host gets one exact number.</span>
+          </h1>
+          <p className="rise-2 mt-5 max-w-xl text-[1.02rem] text-ink/80">
             Upload the guest workbook. Invitations, reminders and clarifications go out on schedule, replies are read, VIPs are escalated to you, seats are allocated within venue capacity, and the final report lands in the host&apos;s inbox.
           </p>
+          <div className="rise-3 mt-7 flex flex-wrap gap-3">
+            <Link href="/events/new" className="btn btn-primary btn-arrow">Create an event</Link>
+            <a href="/api/v1/template" className="btn btn-ghost">Download the template</a>
+          </div>
         </div>
-        <div className="flex flex-wrap gap-3 md:justify-end">
-          <Link href="/events/new" className="btn btn-brass">Create event</Link>
-          <a href="/api/v1/template" className="btn border border-forest-600 text-ivory-100 hover:border-brass-300">Download template</a>
+        <div className="rise-2">
+          <Bell />
         </div>
       </section>
 
@@ -72,7 +78,7 @@ function EventTable({ title, eyebrow, items, loading, empty }: { title: string; 
     <section className="rise">
       <div className="mb-3">
         <div className="eyebrow">{eyebrow}</div>
-        <h2 className="font-display text-2xl font-semibold text-forest-800">{title}</h2>
+        <h2 className="mt-1 font-display text-[1.75rem] text-ink">{title}</h2>
       </div>
       <div className="card overflow-x-auto">
         {loading ? (
@@ -98,7 +104,7 @@ function EventTable({ title, eyebrow, items, loading, empty }: { title: string; 
                 return (
                   <tr key={e.event_id} className="border-b border-line last:border-0 hover:bg-ivory-100/70">
                     <td className="px-4 py-3">
-                      <Link href={`/events/${encodeURIComponent(e.event_id)}`} className="font-semibold text-forest-800 hover:underline">{e.event_name}</Link>
+                      <Link href={`/events/${encodeURIComponent(e.event_id)}`} className="link">{e.event_name}</Link>
                       <div className="font-mono text-xs text-muted">{e.event_id}</div>
                     </td>
                     <td className="px-4 py-3"><Status value={e.event_status} /></td>

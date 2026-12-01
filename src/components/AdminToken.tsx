@@ -38,9 +38,9 @@ export function AdminToken() {
         placeholder={saved ? "Admin token saved" : "Admin token"}
         value={value}
         onChange={(e) => setValue(e.target.value)}
-        className="w-36 rounded-full border border-forest-600 bg-forest-950 px-3 py-1 text-[0.7rem] text-ivory-100 placeholder:text-ivory-300"
+        className="h-8 w-36 rounded-[6px] border border-line bg-ivory-50 px-3 text-[0.75rem] text-ink placeholder:text-muted"
       />
-      <button className="pill border-brass-400 text-brass-300" type="submit">Save</button>
+      <button className="btn btn-ghost btn-sm !min-h-8" type="submit">Save</button>
     </form>
   );
 }

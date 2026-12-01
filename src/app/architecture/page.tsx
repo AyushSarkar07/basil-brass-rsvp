@@ -129,7 +129,7 @@ export default function Architecture() {
     <div className="space-y-6">
       <div className="rise">
         <div className="eyebrow">How it works</div>
-        <h1 className="font-display text-4xl font-semibold text-forest-800">Architecture</h1>
+        <h1 className="font-display text-4xl text-ink">Architecture</h1>
         <p className="mt-1 max-w-3xl text-sm text-muted">
           A deterministic workflow with one narrow AI responsibility. Code owns validation, scheduling, state, capacity, VIP priority and the report;
           the model only reads replies. Decisions outside the rules go to the host.
@@ -143,7 +143,7 @@ export default function Architecture() {
         <div className="space-y-2">
           {LAYERS.map((l) => (
             <div key={l.n} className="grid gap-2 rounded-xl border border-line bg-ivory-100/60 p-4 md:grid-cols-[220px_1fr]">
-              <div className="font-display text-xl font-semibold text-forest-800"><span className="mr-2 text-brass-500">L{l.n}</span>{l.name}</div>
+              <div className="font-display text-xl text-ink"><span className="mr-2 text-brass-500">L{l.n}</span>{l.name}</div>
               <div className="text-sm text-ink">{l.items}</div>
             </div>
           ))}

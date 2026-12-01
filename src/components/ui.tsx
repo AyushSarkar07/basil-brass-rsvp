@@ -73,7 +73,7 @@ export function Stat({ label, value, sub, tone }: { label: string; value: ReactN
   return (
     <div className="card px-4 py-3">
       <div className="eyebrow">{label}</div>
-      <div className={`mt-1 font-display text-3xl font-semibold tabular ${tone === "brass" ? "text-brass-600" : tone === "danger" ? "text-danger" : "text-forest-800"}`}>{value}</div>
+      <div className={`mt-1 font-display text-3xl tabular ${tone === "brass" ? "text-brass-600" : tone === "danger" ? "text-danger" : "text-forest-800"}`}>{value}</div>
       {sub ? <div className="mt-0.5 text-xs text-muted">{sub}</div> : null}
     </div>
   );
@@ -108,11 +108,11 @@ export function fmtTime(v: string | null | undefined) {
 
 export function Section({ title, eyebrow, children, actions }: { title: string; eyebrow?: string; children: ReactNode; actions?: ReactNode }) {
   return (
-    <section className="card p-5">
+    <section className="card p-6">
       <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
         <div>
           {eyebrow ? <div className="eyebrow">{eyebrow}</div> : null}
-          <h2 className="font-display text-2xl font-semibold text-forest-800">{title}</h2>
+          <h2 className="font-display text-2xl text-ink">{title}</h2>
         </div>
         {actions}
       </div>

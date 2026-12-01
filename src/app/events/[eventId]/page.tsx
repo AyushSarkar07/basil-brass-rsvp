@@ -122,7 +122,7 @@ export default function EventPage({ params }: { params: Promise<{ eventId: strin
       <div className="rise flex flex-wrap items-end justify-between gap-4">
         <div>
           <div className="eyebrow">{ev.event_id}</div>
-          <h1 className="font-display text-4xl font-semibold text-forest-800">{ev.event_name}</h1>
+          <h1 className="font-display text-4xl text-ink">{ev.event_name}</h1>
           <div className="mt-1 flex flex-wrap items-center gap-3 text-sm text-muted">
             <Status value={ev.event_status} />
             <span>Host {ev.host_email}</span>
@@ -171,14 +171,14 @@ function Countdown({ ev }: { ev: EventInfo }) {
     return (
       <div className="card px-4 py-3 text-right">
         <div className="eyebrow">Final headcount</div>
-        <div className="font-display text-3xl font-semibold text-forest-800 tabular">{ev.final_headcount}</div>
+        <div className="font-display text-3xl text-ink tabular">{ev.final_headcount}</div>
       </div>
     );
   const m = ev.minutes_until_close ?? 0;
   return (
     <div className="card px-4 py-3 text-right">
       <div className="eyebrow">RSVP window closes in</div>
-      <div className="font-display text-3xl font-semibold text-forest-800 tabular">
+      <div className="font-display text-3xl text-ink tabular">
         {Math.floor(m)}m {Math.floor((m % 1) * 60)}s
       </div>
       <div className="text-xs text-muted">
@@ -233,7 +233,7 @@ function Overview({ status, guests }: { status: StatusRes; guests: Guest[] }) {
       <div className="grid gap-6 lg:grid-cols-[1.2fr_1fr]">
         <Section eyebrow="Venue" title="Capacity usage">
           <div className="flex items-end justify-between text-sm">
-            <span className="font-display text-4xl font-semibold text-forest-800 tabular">{seats}<span className="text-xl text-muted"> / {ev.venue_capacity}</span></span>
+            <span className="font-display text-4xl text-ink tabular">{seats}<span className="text-xl text-muted"> / {ev.venue_capacity}</span></span>
             <span className="text-muted">{closed ? "seats allocated" : "seats if closed now"} · {ev.venue_capacity - seats} remaining</span>
           </div>
           <div className="mt-3 h-3 rounded-full bg-ivory-200">
@@ -268,9 +268,9 @@ function Overview({ status, guests }: { status: StatusRes; guests: Guest[] }) {
             ))}
           </ol>
           <div className="mt-3 grid grid-cols-3 gap-2 text-center text-xs text-muted">
-            <div className="card py-2"><div className="font-display text-xl text-forest-800">{c.reminders_sent}</div>reminders</div>
-            <div className="card py-2"><div className="font-display text-xl text-forest-800">{c.clarifications_sent}</div>clarifications</div>
-            <div className="card py-2"><div className="font-display text-xl text-forest-800">{c.email_failures}</div>send failures</div>
+            <div className="card py-2"><div className="font-display text-xl text-ink">{c.reminders_sent}</div>reminders</div>
+            <div className="card py-2"><div className="font-display text-xl text-ink">{c.clarifications_sent}</div>clarifications</div>
+            <div className="card py-2"><div className="font-display text-xl text-ink">{c.email_failures}</div>send failures</div>
           </div>
         </Section>
       </div>
