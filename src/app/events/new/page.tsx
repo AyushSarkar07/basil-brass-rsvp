@@ -82,7 +82,7 @@ export default function NewEvent() {
           <a className="btn btn-ghost w-full justify-center" href="/api/v1/template">Sample workbook (EV-01)</a>
           <a className="btn btn-ghost w-full justify-center" href="/api/v1/demo/workbook">Demo workbook (10 guests, 3 VIPs)</a>
           <p className="pt-2 text-xs text-muted">
-            Mock mode: re-uploading an event_id replaces the earlier demo instance. Live mode refuses to re-run a started event so no guest is invited twice.
+            A started event cannot be uploaded again, so no guest is ever invited twice.
           </p>
         </div>
       </div>

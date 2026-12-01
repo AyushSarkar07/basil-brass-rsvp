@@ -30,7 +30,7 @@ export function GmailConnect() {
           {s.connected ? (
             <>Invitations go out from <b>{s.account}</b>; guests&apos; replies are read from its inbox.</>
           ) : s.configured ? (
-            <>No Gmail account connected yet. {s.email_mode === "live" ? "Nothing can be sent until you connect one." : "Mock mode: nothing is sent either way."}</>
+            <>No Gmail account connected yet. {s.email_mode === "live" ? "Nothing can be sent until you connect one." : "Demo mode: emails stay in the outbox."}</>
           ) : (
             <>Add GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET and TOKEN_ENCRYPTION_KEY to the environment to enable Connect Gmail.</>
           )}

@@ -36,7 +36,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
             <div className="ml-auto flex flex-wrap items-center gap-2 text-[0.72rem]">
               {cfg.emailMode === "live" && !cfg.publicAccess ? <AdminToken /> : null}
               <span className={`pill ${cfg.emailMode === "mock" ? "border-line bg-ivory-200 text-muted" : "border-[#e6cbc3] bg-[#f8ece8] text-danger"}`}>
-                {cfg.emailMode === "mock" ? "Mock email: nothing is really sent" : `Live email via ${cfg.emailProvider === "resend" ? "Resend" : "Gmail"}`}
+                {cfg.emailMode === "mock" ? "Demo mode: replies simulated, emails kept in the outbox" : `Live email via ${cfg.emailProvider === "resend" ? "Resend" : "Gmail"}`}
               </span>
               <span className="pill border-line bg-ivory-50 text-muted" title="Reply interpreter in use">
                 Interpreter: {cfg.aiProvider === "gemini" ? `Gemini (${cfg.geminiModel})` : "offline rules"}
