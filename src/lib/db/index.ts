@@ -46,7 +46,7 @@ export async function createPgliteDb(dataDir?: string | null): Promise<Db> {
     close: () => pg.close(),
   });
   const db = make(pg.query.bind(pg), false);
-  await runMigrations(db, (sql) => pg.exec(sql));
+  await runMigrations(db, (sql) => pg.exec(`begin;\n${sql};\ncommit;`));
   return db;
 }
 
@@ -54,12 +54,32 @@ export async function createPostgresDb(url: string): Promise<Db> {
   const postgres = (await import("postgres")).default;
   // prepare:false keeps us compatible with the Supabase transaction pooler.
   const sql = postgres(url, { prepare: false, max: 5, idle_timeout: 20, connect_timeout: 10, onnotice: () => {} });
-  type Q = { unsafe: (s: string, p?: unknown[]) => Promise<unknown[]> };
+  type Q = { unsafe: (s: string, p?: unknown[]) => Promise<unknown[] & { columns?: { name: string; type: number }[] }> };
+  // Objects and arrays go to json/jsonb columns as real JSON (sql.json), never as quoted text,
+  // which Postgres would store as a JSON *string* (PGlite casts it; real Postgres does not).
+  const toParams = (params: unknown[] = []) =>
+    params.map((p) => (p !== null && typeof p === "object" && !(p instanceof Date) && !Buffer.isBuffer(p) ? sql.json(p as never) : p));
+  const JSON_TYPES = new Set([114, 3802]);
   const make = (q: Q, inTx: boolean): Db => ({
     kind: "postgres",
     async query<T>(text: string, params?: unknown[]) {
-      const rows = await q.unsafe(text, normalizeParams(params) as never[]);
-      return Array.from(rows) as T[];
+      const res = await q.unsafe(text, toParams(params) as never[]);
+      const jsonCols = (res.columns ?? []).filter((c) => JSON_TYPES.has(c.type)).map((c) => c.name);
+      const rows = Array.from(res) as Record<string, unknown>[];
+      if (jsonCols.length)
+        for (const r of rows)
+          for (const c of jsonCols) {
+            const v = r[c];
+            // Repair values that were stored double-encoded before this fix.
+            if (typeof v === "string" && /^[\[{]/.test(v.trim())) {
+              try {
+                r[c] = JSON.parse(v);
+              } catch {
+                /* leave as is */
+              }
+            }
+          }
+      return rows as T[];
     },
     async tx<T>(fn: (db: Db) => Promise<T>) {
       if (inTx) return fn(this);
@@ -68,8 +88,11 @@ export async function createPostgresDb(url: string): Promise<Db> {
     close: () => sql.end({ timeout: 5 }),
   });
   const db = make(sql as unknown as Q, false);
-  await runMigrations(db, async (s) => {
-    await sql.unsafe(s);
+  // Each migration runs inside sql.begin (postgres.js forbids raw BEGIN on a pooled connection).
+  await runMigrations(db, async (stmt) => {
+    await sql.begin(async (t) => {
+      await t.unsafe(stmt);
+    });
   });
   return db;
 }
@@ -79,8 +102,8 @@ async function runMigrations(db: Db, exec: (sql: string) => Promise<unknown>) {
   const applied = new Set((await db.query<{ version: string }>(`select version from schema_migrations`)).map((r) => r.version));
   for (const m of MIGRATIONS) {
     if (applied.has(m.version)) continue;
-    // Advisory lock serialises concurrent cold starts; all DDL is idempotent.
-    await exec(`begin;\nselect pg_advisory_xact_lock(727274);\n${m.sql}\ninsert into schema_migrations(version) values ('${m.version}') on conflict do nothing;\ncommit;`);
+    // The advisory lock serialises concurrent cold starts; all DDL is idempotent. The caller wraps this in a transaction.
+    await exec(`select pg_advisory_xact_lock(727274);\n${m.sql}\ninsert into schema_migrations(version) values ('${m.version}') on conflict do nothing;`);
   }
 }
 

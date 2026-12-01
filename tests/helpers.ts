@@ -1,6 +1,6 @@
 import { loadConfig, type AppConfig } from "@/lib/config";
 import type { AppContext, Clock } from "@/lib/context";
-import { createPgliteDb, type Db } from "@/lib/db";
+import { createPgliteDb, createPostgresDb, type Db } from "@/lib/db";
 import { validateEventWorkbook } from "@/lib/excel/validate";
 import { buildWorkbook, type TemplateEvent, type TemplateGuest } from "@/lib/excel/template";
 import { HeuristicInterpreter } from "@/lib/services/ai/heuristic";
@@ -26,7 +26,9 @@ export class FakeClock implements Clock {
 
 let shared: Db | null = null;
 export async function sharedDb(): Promise<Db> {
-  if (!shared) shared = await createPgliteDb(null);
+  // TEST_DATABASE_URL runs the whole suite against a real Postgres server (CI / pre-deploy);
+  // otherwise embedded PGlite.
+  if (!shared) shared = process.env.TEST_DATABASE_URL ? await createPostgresDb(process.env.TEST_DATABASE_URL) : await createPgliteDb(null);
   return shared;
 }
 

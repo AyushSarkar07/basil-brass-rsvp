@@ -9,5 +9,7 @@ export default defineConfig({
     testTimeout: 30000,
     hookTimeout: 60000,
     pool: "forks",
+    // One shared database per run when TEST_DATABASE_URL points at a real server.
+    fileParallelism: !process.env.TEST_DATABASE_URL,
   },
 });
