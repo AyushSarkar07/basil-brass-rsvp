@@ -44,10 +44,14 @@ export class GeminiInterpreter implements RsvpInterpreter {
     private model: string,
     private timeoutMs: number,
     private fetchImpl: typeof fetch = fetch,
-  ) {}
+  ) {
+    this.configured = model;
+  }
 
   private candidates: string[] | null = null;
   private switches = 0;
+  private working: string | null = null;
+  private readonly configured: string;
 
   /**
    * Models this key can call, best first: Google's stable "gemini-flash-latest" alias, then
@@ -95,6 +99,9 @@ export class GeminiInterpreter implements RsvpInterpreter {
   async interpret(replyText: string, ctx: GuestContext): Promise<ParseOutcome> {
     if (!this.apiKey) throw new AppError("AI_PARSE_FAILED", "GEMINI_API_KEY is not configured.", { retryable: false });
     this.switches = 0;
+    // Each reply starts from the model that last worked (or the configured one), never from
+    // wherever a previous failed walk ended.
+    this.model = this.working ?? this.configured;
     const started = Date.now();
     const maxAttempts = 2;
     let lastErr: AppError | null = null;
@@ -126,7 +133,8 @@ export class GeminiInterpreter implements RsvpInterpreter {
           continue;
         }
         if (!res.ok) {
-          const retryable = res.status === 429 || res.status >= 500;
+          // 404 here means no usable model was found this time: temporary for the caller's fallback.
+          const retryable = res.status === 429 || res.status === 404 || res.status >= 500;
           lastErr = new AppError("AI_PARSE_FAILED", `Gemini returned HTTP ${res.status}.`, { retryable, attempts: attempt });
           if (retryable && attempt < maxAttempts) {
             await backoff(attempt);
@@ -148,6 +156,7 @@ export class GeminiInterpreter implements RsvpInterpreter {
         const parsed = RsvpParseSchema.safeParse(json);
         if (!parsed.success)
           throw new AppError("AI_PARSE_FAILED", "Gemini output failed schema validation.", { retryable: false, attempts: attempt });
+        this.working = this.model;
         return {
           parse: parsed.data,
           provider: "gemini",
