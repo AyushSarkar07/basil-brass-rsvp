@@ -6,23 +6,26 @@
  * and tight for headings, square "block" buttons, soft cards, a dark footer.
  */
 :root {
-  --forest-950: #0f1f18;
-  --forest-900: #16291f;
-  --forest-800: #1f3a2c;
-  --forest-700: #2a4c3a;
-  --forest-600: #3a6250;
-  --ivory-50: #fcfaf4;
-  --ivory-100: #f7f2e6;
-  --ivory-200: #eee6d3;
-  --ivory-300: #e0d5bc;
-  --brass-300: #d9c08f;
-  --brass-400: #c7a76b;
-  --brass-500: #b08d57;
-  --brass-600: #8a6a3c;
-  --ink: #1b241f;
-  --muted: #5a6560;
-  --line: #e2d9c6;
-  --line-strong: #cfc4ad;
+  /* Saffron & Basil: basil-leaf green for ink and actions, saffron for VIPs and highlights,
+     warm cream ground. The --forest-*/--brass-* names are kept so every component follows. */
+  --forest-950: #0d1c13;
+  --forest-900: #13281b;
+  --forest-800: #1c3a27;
+  --forest-700: #275034;
+  --forest-600: #356645;
+  --ivory-50: #fffbf2;
+  --ivory-100: #fbf5e8;
+  --ivory-200: #f3e9d3;
+  --ivory-300: #e7d6b3;
+  --brass-300: #f6cf7a;
+  --brass-400: #eeb53f;
+  --brass-500: #e0a526;
+  /* deeper saffron for small text on cream (4.5:1) */
+  --brass-600: #8f6408;
+  --ink: #1a2219;
+  --muted: #59625a;
+  --line: #eadfc6;
+  --line-strong: #d8c8a4;
   --danger: #a3402f;
   --warn: #8f6416;
   --ok: #2f6b4a;
@@ -375,6 +378,8 @@ textarea {
 }
 .party--vip .party__seat {
   fill: var(--brass-500);
+  stroke: var(--brass-600); /* keeps the saffron seat at 3:1+ against the cream room */
+  stroke-width: 1.4;
 }
 .party.is-on {
   transform: translateY(-1.5px);
@@ -423,7 +428,7 @@ textarea {
   border-radius: 50%;
   display: inline-block;
 }
-.legend--vip { background: var(--brass-500); }
+.legend--vip { background: var(--brass-500); box-shadow: inset 0 0 0 1.2px var(--brass-600); }
 .legend--guest { background: var(--forest-800); }
 .legend--empty { background: var(--ivory-50); border: 1.2px solid var(--line-strong); }
 @media (prefers-reduced-motion: reduce) {

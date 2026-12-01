@@ -63,20 +63,20 @@ function FlowDiagram() {
     <svg viewBox={`0 0 ${W} ${H}`} className="w-full min-w-[900px]" role="img" aria-label="Data flow from trigger to output across people, services and the model">
       <defs>
         <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
-          <path d="M0,0 L10,5 L0,10 z" fill="#8f7043" />
+          <path d="M0,0 L10,5 L0,10 z" fill="#8f6408" />
         </marker>
       </defs>
       {COLS.map((c, i) => (
-        <text key={c} x={X0 + i * CW + CW / 2} y={30} textAnchor="middle" fontSize="13" fontWeight="700" fill="#1f3a2c" letterSpacing="2">{c.toUpperCase()}</text>
+        <text key={c} x={X0 + i * CW + CW / 2} y={30} textAnchor="middle" fontSize="13" fontWeight="700" fill="#1c3a27" letterSpacing="2">{c.toUpperCase()}</text>
       ))}
       {ROWS.map((r, i) => (
         <g key={r}>
-          <rect x={0} y={Y0 + i * RH} width={W} height={RH} fill={i % 2 ? "#f7f2e6" : "#fcfaf4"} />
-          <text x={12} y={Y0 + i * RH + RH / 2 + 4} fontSize="12" fontWeight="600" fill={i < 2 ? "#8f7043" : "#1f3a2c"}>{r}</text>
+          <rect x={0} y={Y0 + i * RH} width={W} height={RH} fill={i % 2 ? "#fbf5e8" : "#fffbf2"} />
+          <text x={12} y={Y0 + i * RH + RH / 2 + 4} fontSize="12" fontWeight="600" fill={i < 2 ? "#8f6408" : "#1c3a27"}>{r}</text>
         </g>
       ))}
       {COLS.map((c, i) => (
-        <line key={c} x1={X0 + i * CW} y1={Y0} x2={X0 + i * CW} y2={H} stroke="#e4dccb" strokeDasharray="3 4" />
+        <line key={c} x1={X0 + i * CW} y1={Y0} x2={X0 + i * CW} y2={H} stroke="#eadfc6" strokeDasharray="3 4" />
       ))}
       {EDGES.map(([a, b, label]) => {
         const A = byId[a];
@@ -85,7 +85,7 @@ function FlowDiagram() {
         const p2 = clip(center(B), center(A));
         return (
           <g key={a + b}>
-            <line x1={p1.x} y1={p1.y} x2={p2.x} y2={p2.y} stroke="#8f7043" strokeWidth="1.6" markerEnd="url(#arr)" />
+            <line x1={p1.x} y1={p1.y} x2={p2.x} y2={p2.y} stroke="#8f6408" strokeWidth="1.6" markerEnd="url(#arr)" />
             {label ? (
               <text x={(p1.x + p2.x) / 2 + 4} y={(p1.y + p2.y) / 2 - 4} fontSize="10" fill="#5f6b63">{label}</text>
             ) : null}
@@ -102,12 +102,12 @@ function FlowDiagram() {
               width={BW}
               height={BH}
               rx={10}
-              fill={n.human ? "#b08d57" : n.ai ? "#16291f" : "#fcfaf4"}
-              stroke={n.human ? "#8f7043" : n.ai ? "#16291f" : "#2a4c3a"}
+              fill={n.human ? "#8f6408" : n.ai ? "#13281b" : "#fffbf2"}
+              stroke={n.human ? "#8f6408" : n.ai ? "#13281b" : "#275034"}
               strokeWidth={n.human ? 2.5 : 1.2}
             />
             {n.t.map((line, i) => (
-              <text key={i} x={x} y={y - 4 + i * 15} textAnchor="middle" fontSize="11" fontWeight={i === 0 ? 700 : 500} fill={n.human || n.ai ? "#fcfaf4" : "#1b241f"}>{line}</text>
+              <text key={i} x={x} y={y - 4 + i * 15} textAnchor="middle" fontSize="11" fontWeight={i === 0 ? 700 : 500} fill={n.human || n.ai ? "#fffbf2" : "#1b241f"}>{line}</text>
             ))}
           </g>
         );
@@ -143,7 +143,7 @@ export default function Architecture() {
         <div className="space-y-2">
           {LAYERS.map((l) => (
             <div key={l.n} className="grid gap-2 rounded-xl border border-line bg-ivory-100/60 p-4 md:grid-cols-[220px_1fr]">
-              <div className="font-display text-xl text-ink"><span className="mr-2 text-brass-500">L{l.n}</span>{l.name}</div>
+              <div className="font-display text-xl text-ink"><span className="mr-2 text-brass-600">L{l.n}</span>{l.name}</div>
               <div className="text-sm text-ink">{l.items}</div>
             </div>
           ))}
