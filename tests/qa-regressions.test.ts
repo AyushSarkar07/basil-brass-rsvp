@@ -103,7 +103,7 @@ describe("QA audit regressions", () => {
     const g = await guestByCode(db, "G001");
     const list = JSON.stringify(await listEmails(db, ev.id));
     expect(list).not.toContain(g.response_token);
-    expect(list).toContain("rsvp+…@");
+    expect(list).toContain("+…@");
   });
   it("[QA7][HIGH] an undeliverable clarification is not reported as 'no response to clarification'", async () => {
     const { ctx, db, email } = await makeCtx();

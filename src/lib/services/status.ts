@@ -142,7 +142,7 @@ export async function listEmails(db: Db, eventUuid: string) {
     email_type: r.email_type,
     guest_id: r.guest_code,
     recipient: r.recipient,
-    reply_to: r.reply_to ? r.reply_to.replace(/rsvp\+[A-Za-z0-9_-]+@/, "rsvp+…@") : null, // response tokens are never exposed
+    reply_to: r.reply_to ? r.reply_to.replace(/\+[A-Za-z0-9_-]{8,}@/, "+…@") : null, // response tokens are never exposed
     subject: r.subject,
     body: r.body,
     delivery_status: r.delivery_status,
