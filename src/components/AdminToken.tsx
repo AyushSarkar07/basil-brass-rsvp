@@ -1,11 +1,20 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { getAdminToken, setAdminToken } from "./ui";
 
 /** Live mode only: the host pastes the ADMIN_API_TOKEN once per browser session (kept in sessionStorage). */
 export function AdminToken() {
   const [value, setValue] = useState(() => (typeof window === "undefined" ? "" : getAdminToken() ?? ""));
   const [saved, setSaved] = useState(!!value);
+  // One-click sign-in: open /#admin=<token> (the hash never leaves the browser); it is saved for
+  // this browser session and removed from the address bar at once.
+  useEffect(() => {
+    const m = location.hash.match(/^#admin=([A-Za-z0-9_-]{16,200})$/);
+    if (!m) return;
+    setAdminToken(m[1]);
+    history.replaceState(null, "", location.pathname + location.search);
+    location.reload();
+  }, []);
   return (
     <form
       className="flex items-center gap-2"
