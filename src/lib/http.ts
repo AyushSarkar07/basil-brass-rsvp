@@ -43,6 +43,12 @@ function bearer(req: Request): string | null {
  * require ADMIN_API_TOKEN in live mode, where they would trigger real emails.
  */
 export function requireAdmin(ctx: AppContext, req: Request) {
+  if (ctx.config.emailMode === "mock" || ctx.config.publicAccess) return;
+  requireOwner(ctx, req);
+}
+
+/** Owner-only actions (connecting or disconnecting the sending Gmail): always need the token in live mode. */
+export function requireOwner(ctx: AppContext, req: Request) {
   if (ctx.config.emailMode === "mock") return;
   const token = bearer(req);
   if (!ctx.config.adminApiToken || !token || !safeEqual(token, ctx.config.adminApiToken))

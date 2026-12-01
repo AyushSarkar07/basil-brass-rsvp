@@ -91,10 +91,6 @@ export async function dispatchEmail(ctx: AppContext, input: DispatchInput): Prom
     guest: input.guest,
     hostEmailOverride: input.hostEmailOverride,
   });
-  if (check.allowed && ctx.config.emailMode === "live" && isReservedDomain(recipient)) {
-    check.allowed = false;
-    check.reason = "reserved test domain: not a real mailbox";
-  }
   const now = ctx.clock.now();
   if (!check.allowed) {
     await db.query(
@@ -111,7 +107,7 @@ export async function dispatchEmail(ctx: AppContext, input: DispatchInput): Prom
     `insert into email_logs (event_id, guest_id, event_code, guest_code, email_type, recipient, reply_to, subject, body, delivery_status, provider, idempotency_key, created_at)
      values ($1,$2,$3,$4,$5,$6,$7,$8,$9,'SENDING',$10,$11,$12) on conflict (idempotency_key) do nothing returning *`,
     [input.event?.id ?? null, input.guest?.id ?? null, input.event?.event_id ?? input.eventCode ?? null, input.guest?.guest_id ?? null, input.type, recipient,
-      input.replyTo ?? null, input.subject, input.body, ctx.email.name, input.idempotencyKey, now],
+      input.replyTo ?? null, input.subject, input.body, providerFor(ctx, recipient), input.idempotencyKey, now],
   );
   let row = inserted[0];
   if (!row) {
@@ -136,7 +132,14 @@ export async function sendClaimed(ctx: AppContext, row: EmailLogRow): Promise<Di
   let lastErr = { code: "EMAIL_SEND_FAILED", message: "unknown", retryable: true };
   for (let i = 0; i < INLINE_ATTEMPTS && attempts < MAX_TOTAL_ATTEMPTS; i++) {
     attempts++;
-    const res = await ctx.email.send({ to: row.recipient, subject: row.subject, text: row.body, replyTo: row.reply_to, idempotencyKey: row.idempotency_key });
+    const testOnly = isTestOnly(ctx, row.recipient);
+    if (!testOnly && ctx.config.emailMode === "live" && (await sentToday(ctx)) >= ctx.config.liveDailySendLimit) {
+      lastErr = { code: "DAILY_LIMIT", message: `Daily limit of ${ctx.config.liveDailySendLimit} real emails reached; protects the sending Gmail account`, retryable: false };
+      break;
+    }
+    const res = testOnly
+      ? { ok: true as const, providerMessageId: `outbox-${row.id.slice(0, 8)}` }
+      : await ctx.email.send({ to: row.recipient, subject: row.subject, text: row.body, replyTo: row.reply_to, idempotencyKey: row.idempotency_key });
     if (res.ok) {
       await db.query(
         `update email_logs set delivery_status='SENT', provider_message_id=$2, attempts=$3, sent_at=$4, error_code=null, error_message=null, next_attempt_at=null where id=$1`,
@@ -167,6 +170,22 @@ export async function sendClaimed(ctx: AppContext, row: EmailLogRow): Promise<Di
  * Where a guest's reply goes. Gmail: plus-addressing on the sending account (name+<token>@gmail.com),
  * so replies land in the same inbox and the token identifies the guest. Resend: rsvp+<token>@INBOUND_EMAIL_DOMAIN.
  */
+/** Live mode: reserved test addresses (example.com, .test, ...) are kept in the outbox, never emailed. */
+export const TEST_OUTBOX = "outbox only (test address, not delivered)";
+function isTestOnly(ctx: AppContext, recipient: string) {
+  return ctx.config.emailMode === "live" && isReservedDomain(recipient);
+}
+function providerFor(ctx: AppContext, recipient: string) {
+  return isTestOnly(ctx, recipient) ? TEST_OUTBOX : ctx.email.name;
+}
+async function sentToday(ctx: AppContext): Promise<number> {
+  const [r] = await ctx.db.query<{ n: number }>(
+    `select count(*)::int as n from email_logs where delivery_status = 'SENT' and provider = $1 and sent_at > $2`,
+    [ctx.email.name, new Date(ctx.clock.now().getTime() - 86_400_000)],
+  );
+  return r.n;
+}
+
 export function replyToAddress(ctx: AppContext, token: string): string {
   const c = ctx.config;
   if ((c.emailProvider === "gmail" || c.emailProvider === "gmail-oauth") && c.gmailUser && c.gmailUser.includes("@")) {

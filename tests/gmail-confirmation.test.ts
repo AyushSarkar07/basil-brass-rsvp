@@ -81,17 +81,42 @@ describe("Gmail delivery, inbox replies and reply-back", () => {
     expect(await db.query(`select 1 from reply_logs`)).toHaveLength(2);
     expect(await outbox(db, `email_type='CONFIRMATION'`)).toHaveLength(2);
   });
-  it("[G06][CRITICAL] live mode never sends to a dummy/test address", async () => {
+  it("[G06][CRITICAL] live mode never emails a test address: it stays in the outbox, real addresses are emailed", async () => {
     expect(["a@example.com", "b@x.example", "c@foo.test", "d@site.invalid"].every(isReservedDomain)).toBe(true);
     expect(["neha@gmail.com", "host@company.co.in"].some(isReservedDomain)).toBe(false);
     const { ctx, email } = await makeCtx();
     const live = { ...ctx, config: { ...ctx.config, emailMode: "live" as const } };
-    await expect(uploadWorkbook(live, await buildWorkbook({ event: EV() }), "sample.xlsx")).rejects.toMatchObject({ code: "INVALID_GUEST_EMAIL" });
-    const ev = await setupEvent(ctx); // created in mock mode with example.com guests
-    const g = await guestByCode(ctx.db, "G001");
-    const r = await dispatchEmail(live, { type: "REMINDER", event: ev, guest: g, recipient: g.email, subject: "[EV-01] x", body: "x", idempotencyKey: "live-dummy" });
-    expect(r.status).toBe("BLOCKED");
-    expect(email.sent.some((m) => m.idempotencyKey === "live-dummy")).toBe(false);
+    const r = await uploadWorkbook(live, await buildWorkbook({ event: EV(), guests: [{ guest_id: "G001", name: "Neha Joshi", email: "neha.joshi@example.com", vip: "Yes" }, { guest_id: "G002", name: "Real Guest", email: "real.guest@gmail.com", vip: "No" }] }), "sample.xlsx");
+    expect(r.wb.warnings.join(" ")).toMatch(/test address/);
+    const { startEvent } = await import("@/lib/services/events");
+    await startEvent(live, "EV-01");
+    const rows = await live.db.query<{ recipient: string; delivery_status: string; provider: string }>(`select recipient, delivery_status, provider from email_logs where email_type='INVITATION' order by recipient`);
+    expect(rows.map((x) => [x.recipient, x.delivery_status, x.provider])).toEqual([
+      ["neha.joshi@example.com", "SENT", "outbox only (test address, not delivered)"],
+      ["real.guest@gmail.com", "SENT", "mock"],
+    ]);
+    expect(email.sent.map((m) => m.to)).toEqual(["real.guest@gmail.com"]); // only the real address went to the provider
+  });
+  it("[G06b][HIGH] live mode caps guests per event and real emails per day", async () => {
+    const { ctx, email } = await makeCtx({ config: { liveMaxGuests: 2, liveDailySendLimit: 1 } });
+    const live = { ...ctx, config: { ...ctx.config, emailMode: "live" as const } };
+    const many = [1, 2, 3].map((i) => ({ guest_id: `G00${i}`, name: `G ${i}`, email: `g${i}@gmail.com`, vip: "No" }));
+    await expect(uploadWorkbook(live, await buildWorkbook({ event: EV(), guests: many }), "big.xlsx")).rejects.toMatchObject({ code: "INVALID_FILE" });
+    await uploadWorkbook(live, await buildWorkbook({ event: EV({ host_email: "host@gmail.com" }), guests: many.slice(0, 2) }), "ok.xlsx");
+    const { startEvent } = await import("@/lib/services/events");
+    await startEvent(live, "EV-01");
+    const rows = await live.db.query<{ delivery_status: string; error_code: string | null }>(`select delivery_status, error_code from email_logs where email_type='INVITATION' order by recipient`);
+    expect(rows.map((x) => x.delivery_status)).toEqual(["SENT", "FAILED_PERMANENT"]);
+    expect(rows[1].error_code).toBe("DAILY_LIMIT");
+    expect(email.sent).toHaveLength(1);
+  });
+  it("[G06c][CRITICAL] public access opens the evaluator flow but never Gmail connect/disconnect", async () => {
+    const { requireAdmin, requireOwner } = await import("@/lib/http");
+    const { ctx } = await makeCtx({ config: { emailMode: "live", publicAccess: true, adminApiToken: "owner-token" } });
+    const anon = new Request("http://x/api");
+    expect(() => requireAdmin(ctx, anon)).not.toThrow();
+    expect(() => requireOwner(ctx, anon)).toThrow(/admin bearer token/);
+    expect(() => requireOwner(ctx, new Request("http://x/api", { headers: { authorization: "Bearer owner-token" } }))).not.toThrow();
   });
   it("[G07][HIGH] Gmail SMTP errors map to retryable vs permanent; success returns Gmail's message id", async () => {
     const p = new GmailEmailProvider("basil.events@gmail.com", "app-pass", "Basil & Brass <basil.events@gmail.com>");

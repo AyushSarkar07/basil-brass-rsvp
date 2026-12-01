@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useState } from "react";
-import { api, ErrorBox, type ApiError } from "./ui";
+import { api, ErrorBox, getAdminToken, type ApiError } from "./ui";
 
 type Status = { provider: string; email_mode: string; configured: boolean | null; connected: boolean; account: string | null; redirect_uri: string | null };
 
@@ -14,6 +14,8 @@ export function GmailConnect() {
     api<Status>("/api/v1/oauth/google/status").then((r) => r.ok && setS(r));
   }, []);
   if (!s || s.provider !== "gmail-oauth") return null;
+  // Only the owner (who opened the app with the admin token) sees Connect / Disconnect in live mode.
+  const owner = s.email_mode !== "live" || !!getAdminToken();
   const msg: Record<string, string> = {
     connected: "Gmail connected. Invitations and replies now go through this account.",
     denied: "Google sign-in was cancelled. Nothing was connected.",
@@ -36,7 +38,7 @@ export function GmailConnect() {
         {note && msg[note] ? <div className={`mt-1 text-xs ${note === "connected" ? "text-ok" : "text-danger"}`}>{msg[note]}</div> : null}
         <div className="mt-2"><ErrorBox error={err} /></div>
       </div>
-      {s.configured ? (
+      {s.configured && owner ? (
         s.connected ? (
           <button
             className="btn btn-ghost"

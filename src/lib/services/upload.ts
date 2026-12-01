@@ -34,12 +34,19 @@ export async function uploadWorkbook(ctx: AppContext, bytes: Uint8Array, filenam
     throw e;
   }
   if (ctx.config.emailMode === "live") {
-    // Live mode sends real email: refuse workbooks whose addresses can never reach a person.
-    const bad = [
-      ...wb.guests.filter((g) => isReservedDomain(g.email)).map((g) => ({ sheet: "Guests", row: g.row, column: "email", guest_id: g.guest_id, value: g.email, message: `Guest ${g.guest_id} has a test address (${g.email}) that cannot receive email`, code: "INVALID_GUEST_EMAIL" as const })),
-      ...(isReservedDomain(wb.event.host_email) ? [{ sheet: "Event", row: 2, column: "host_email", value: wb.event.host_email, message: `Host email ${wb.event.host_email} is a test address that cannot receive email`, code: "MISSING_HOST_EMAIL" as const }] : []),
-    ];
-    if (bad.length) throw new WorkbookValidationError(bad[0].code, `${bad[0].message}. Live mode only sends to real mailboxes.${bad.length > 1 ? ` ${bad.length - 1} more.` : ""}`, bad, null, wb.event.event_id);
+    if (wb.guests.length > ctx.config.liveMaxGuests)
+      throw new WorkbookValidationError(
+        "INVALID_FILE",
+        `This live deployment accepts up to ${ctx.config.liveMaxGuests} guests per event (the workbook has ${wb.guests.length}).`,
+        [{ sheet: "Guests", message: `Too many guests for this deployment (limit ${ctx.config.liveMaxGuests}).`, code: "INVALID_FILE" }],
+        null,
+        wb.event.event_id,
+      );
+    const test = [...wb.guests.map((g) => g.email), wb.event.host_email].filter(isReservedDomain);
+    if (test.length)
+      wb.warnings.push(
+        `${test.length} address${test.length === 1 ? " is a test address" : "es are test addresses"} (e.g. ${test[0]}): their emails go to the outbox shown in Email activity and are not delivered. Real addresses receive real email.`,
+      );
   }
   if (opts.validateOnly) return { wb, event: null };
   const event = await createEvent(ctx, wb, filename);

@@ -18,6 +18,10 @@ export interface AppConfig {
   aiCostPerMInputUsd: number;
   aiCostPerMOutputUsd: number;
   emailProvider: EmailProviderName;
+  /** Live mode open to evaluators without a token (Gmail connect/disconnect still need the owner token). */
+  publicAccess: boolean;
+  liveMaxGuests: number;
+  liveDailySendLimit: number;
   gmailUser: string | null;
   googleClientId: string | null;
   googleClientSecret: string | null;
@@ -79,6 +83,9 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
             : str(env.RESEND_API_KEY)
               ? "resend"
               : "gmail-oauth",
+    publicAccess: env.PUBLIC_ACCESS === "true",
+    liveMaxGuests: num(env.LIVE_MAX_GUESTS, 150),
+    liveDailySendLimit: num(env.LIVE_DAILY_SEND_LIMIT, 300),
     googleClientId: str(env.GOOGLE_CLIENT_ID),
     googleClientSecret: str(env.GOOGLE_CLIENT_SECRET),
     googleRedirectUri:
