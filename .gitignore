@@ -39,3 +39,10 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# local data / artifacts
+/.data/
+/harness/reports/
+/test-results/
+/playwright-report/
+!.env.example

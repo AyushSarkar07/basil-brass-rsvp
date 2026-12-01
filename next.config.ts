@@ -1,9 +1,9 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
-  /* config options here */
-  cacheComponents: true,
-  partialPrefetching: true,
+  // Native/WASM server libraries must not be bundled.
+  serverExternalPackages: ["@electric-sql/pglite", "exceljs", "postgres"],
+  poweredByHeader: false,
   turbopack: {
     rules: {
       "*.css": {
