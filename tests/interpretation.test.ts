@@ -183,3 +183,16 @@ describe("Gemini model fallback", () => {
     expect(g.modelName).toBe("gemini-3.5-flash");
   });
 });
+
+describe("Gemini unavailable → deterministic fallback", () => {
+  it("[T27g][HIGH] a rate-limited Gemini falls back to the rules reader; malformed output still fails", async () => {
+    const { FallbackInterpreter } = await import("@/lib/services/ai/fallback");
+    const { AppError } = await import("@/lib/errors");
+    const busy = { name: "gemini", interpret: async () => { throw new AppError("AI_PARSE_FAILED", "Gemini returned HTTP 429.", { retryable: true }); } };
+    const broken = { name: "gemini", interpret: async () => { throw new AppError("AI_PARSE_FAILED", "Gemini returned invalid JSON.", { retryable: false }); } };
+    const r = await parseRsvpReply("Yes, I'll attend with my wife. I am vegetarian and she is vegan.", ctx0, new FallbackInterpreter(busy, H));
+    expect(r.decision.kind).toBe("ATTEND");
+    expect(r.outcome.provider).toBe("rules-fallback");
+    await expect(parseRsvpReply("Yes", ctx0, new FallbackInterpreter(broken, H))).rejects.toMatchObject({ code: "AI_PARSE_FAILED" });
+  });
+});

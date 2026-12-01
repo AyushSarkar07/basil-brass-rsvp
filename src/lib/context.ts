@@ -5,6 +5,7 @@
 import { getConfig, type AppConfig } from "./config";
 import { getDb, type Db } from "./db";
 import { GeminiInterpreter } from "./services/ai/gemini";
+import { FallbackInterpreter } from "./services/ai/fallback";
 import { HeuristicInterpreter } from "./services/ai/heuristic";
 import type { RsvpInterpreter } from "./services/ai/schema";
 import { GmailEmailProvider, MockEmailProvider, ResendEmailProvider, type EmailProvider } from "./services/email/provider";
@@ -57,7 +58,8 @@ export function buildEmailProvider(config: AppConfig): EmailProvider {
 }
 
 export function buildInterpreter(config: AppConfig): RsvpInterpreter {
-  if (config.aiProvider === "gemini") return new GeminiInterpreter(config.geminiApiKey, config.geminiModel, config.geminiTimeoutMs);
+  if (config.aiProvider === "gemini")
+    return new FallbackInterpreter(new GeminiInterpreter(config.geminiApiKey, config.geminiModel, config.geminiTimeoutMs), new HeuristicInterpreter());
   return new HeuristicInterpreter();
 }
 
