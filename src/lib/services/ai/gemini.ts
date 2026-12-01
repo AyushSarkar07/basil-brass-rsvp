@@ -46,6 +46,32 @@ export class GeminiInterpreter implements RsvpInterpreter {
     private fetchImpl: typeof fetch = fetch,
   ) {}
 
+  private resolved = false;
+
+  /** Newest generally available "gemini-<version>-flash" model that supports generateContent. */
+  async newestFlashModel(): Promise<string | null> {
+    try {
+      const res = await this.fetchImpl("https://generativelanguage.googleapis.com/v1beta/models?pageSize=200", {
+        headers: { "x-goog-api-key": this.apiKey ?? "" },
+      });
+      if (!res.ok) return null;
+      const data = (await res.json()) as { models?: { name: string; supportedGenerationMethods?: string[] }[] };
+      const ver = (n: string) => Number(n.match(/^gemini-(\d+(?:\.\d+)?)-flash$/)?.[1] ?? NaN);
+      const names = (data.models ?? [])
+        .filter((m) => (m.supportedGenerationMethods ?? []).includes("generateContent"))
+        .map((m) => m.name.replace(/^models\//, ""))
+        .filter((n) => !Number.isNaN(ver(n)))
+        .sort((a, b) => ver(b) - ver(a));
+      return names[0] ?? null;
+    } catch {
+      return null;
+    }
+  }
+
+  get modelName() {
+    return this.model;
+  }
+
   async interpret(replyText: string, ctx: GuestContext): Promise<ParseOutcome> {
     if (!this.apiKey) throw new AppError("AI_PARSE_FAILED", "GEMINI_API_KEY is not configured.", { retryable: false });
     const started = Date.now();
@@ -73,6 +99,17 @@ export class GeminiInterpreter implements RsvpInterpreter {
             }),
           },
         );
+        if (res.status === 404 && !this.resolved) {
+          // The configured model name was retired or is unavailable to this key: ask Google which
+          // Flash models this key can call, switch to the newest, and retry once.
+          const next = await this.newestFlashModel();
+          this.resolved = true;
+          if (next && next !== this.model) {
+            this.model = next;
+            attempt--;
+            continue;
+          }
+        }
         if (!res.ok) {
           const retryable = res.status === 429 || res.status >= 500;
           lastErr = new AppError("AI_PARSE_FAILED", `Gemini returned HTTP ${res.status}.`, { retryable, attempts: attempt });
