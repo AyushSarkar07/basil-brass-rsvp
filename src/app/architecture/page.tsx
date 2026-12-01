@@ -3,7 +3,7 @@ import { Section } from "@/components/ui";
 export const metadata = { title: "Architecture — Basil & Brass" };
 
 const COLS = ["Trigger", "Input", "Context", "Processing", "AI", "Output"];
-const ROWS = ["Event host (person)", "Guest (person)", "Web app & API", "Orchestrator & scheduler", "Gemini (model)", "Supabase Postgres", "Email provider"];
+const ROWS = ["Event host (person)", "Guest (person)", "Web app & API", "Orchestrator & scheduler", "Gemini (model)", "Postgres (Neon)", "Email provider"];
 const CW = 178;
 const RH = 92;
 const X0 = 170;
@@ -63,20 +63,20 @@ function FlowDiagram() {
     <svg viewBox={`0 0 ${W} ${H}`} className="w-full min-w-[900px]" role="img" aria-label="Data flow from trigger to output across people, services and the model">
       <defs>
         <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
-          <path d="M0,0 L10,5 L0,10 z" fill="#8f6408" />
+          <path d="M0,0 L10,5 L0,10 z" fill="#a14a2b" />
         </marker>
       </defs>
       {COLS.map((c, i) => (
-        <text key={c} x={X0 + i * CW + CW / 2} y={30} textAnchor="middle" fontSize="13" fontWeight="700" fill="#1c3a27" letterSpacing="2">{c.toUpperCase()}</text>
+        <text key={c} x={X0 + i * CW + CW / 2} y={30} textAnchor="middle" fontSize="13" fontWeight="700" fill="#2b2523" letterSpacing="2">{c.toUpperCase()}</text>
       ))}
       {ROWS.map((r, i) => (
         <g key={r}>
-          <rect x={0} y={Y0 + i * RH} width={W} height={RH} fill={i % 2 ? "#fbf5e8" : "#fffbf2"} />
-          <text x={12} y={Y0 + i * RH + RH / 2 + 4} fontSize="12" fontWeight="600" fill={i < 2 ? "#8f6408" : "#1c3a27"}>{r}</text>
+          <rect x={0} y={Y0 + i * RH} width={W} height={RH} fill={i % 2 ? "#f1e2d5" : "#fbf3ec"} />
+          <text x={12} y={Y0 + i * RH + RH / 2 + 4} fontSize="12" fontWeight="600" fill={i < 2 ? "#a14a2b" : "#2b2523"}>{r}</text>
         </g>
       ))}
       {COLS.map((c, i) => (
-        <line key={c} x1={X0 + i * CW} y1={Y0} x2={X0 + i * CW} y2={H} stroke="#eadfc6" strokeDasharray="3 4" />
+        <line key={c} x1={X0 + i * CW} y1={Y0} x2={X0 + i * CW} y2={H} stroke="#e3cdbb" strokeDasharray="3 4" />
       ))}
       {EDGES.map(([a, b, label]) => {
         const A = byId[a];
@@ -85,7 +85,7 @@ function FlowDiagram() {
         const p2 = clip(center(B), center(A));
         return (
           <g key={a + b}>
-            <line x1={p1.x} y1={p1.y} x2={p2.x} y2={p2.y} stroke="#8f6408" strokeWidth="1.6" markerEnd="url(#arr)" />
+            <line x1={p1.x} y1={p1.y} x2={p2.x} y2={p2.y} stroke="#a14a2b" strokeWidth="1.6" markerEnd="url(#arr)" />
             {label ? (
               <text x={(p1.x + p2.x) / 2 + 4} y={(p1.y + p2.y) / 2 - 4} fontSize="10" fill="#5f6b63">{label}</text>
             ) : null}
@@ -102,12 +102,12 @@ function FlowDiagram() {
               width={BW}
               height={BH}
               rx={10}
-              fill={n.human ? "#8f6408" : n.ai ? "#13281b" : "#fffbf2"}
-              stroke={n.human ? "#8f6408" : n.ai ? "#13281b" : "#275034"}
+              fill={n.human ? "#a14a2b" : n.ai ? "#1e1a18" : "#fbf3ec"}
+              stroke={n.human ? "#a14a2b" : n.ai ? "#1e1a18" : "#3a322f"}
               strokeWidth={n.human ? 2.5 : 1.2}
             />
             {n.t.map((line, i) => (
-              <text key={i} x={x} y={y - 4 + i * 15} textAnchor="middle" fontSize="11" fontWeight={i === 0 ? 700 : 500} fill={n.human || n.ai ? "#fffbf2" : "#1b241f"}>{line}</text>
+              <text key={i} x={x} y={y - 4 + i * 15} textAnchor="middle" fontSize="11" fontWeight={i === 0 ? 700 : 500} fill={n.human || n.ai ? "#fbf3ec" : "#221c1a"}>{line}</text>
             ))}
           </g>
         );

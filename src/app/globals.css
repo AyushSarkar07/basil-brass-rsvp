@@ -6,26 +6,27 @@
  * and tight for headings, square "block" buttons, soft cards, a dark footer.
  */
 :root {
-  /* Saffron & Basil: basil-leaf green for ink and actions, saffron for VIPs and highlights,
-     warm cream ground. The --forest-*/--brass-* names are kept so every component follows. */
-  --forest-950: #0d1c13;
-  --forest-900: #13281b;
-  --forest-800: #1c3a27;
-  --forest-700: #275034;
-  --forest-600: #356645;
-  --ivory-50: #fffbf2;
-  --ivory-100: #fbf5e8;
-  --ivory-200: #f3e9d3;
-  --ivory-300: #e7d6b3;
-  --brass-300: #f6cf7a;
-  --brass-400: #eeb53f;
-  --brass-500: #e0a526;
-  /* deeper saffron for small text on cream (4.5:1) */
-  --brass-600: #8f6408;
-  --ink: #1a2219;
-  --muted: #59625a;
-  --line: #eadfc6;
-  --line-strong: #d8c8a4;
+  /* Terracotta & Charcoal: warm clay ground, charcoal ink and actions, terracotta for VIPs and
+     highlights. The --forest-* (ink/actions) and --brass-* (accent) names are kept so every
+     component follows. Contrast: text 4.7:1+, terracotta seat 3.3:1, outline 4.7:1. */
+  --forest-950: #141110;
+  --forest-900: #1e1a18;
+  --forest-800: #2b2523;
+  --forest-700: #3a322f;
+  --forest-600: #4b413d;
+  --ivory-50: #fbf3ec;
+  --ivory-100: #f1e2d5;
+  --ivory-200: #e8d0bd;
+  --ivory-300: #dcbba2;
+  --brass-300: #e9a383;
+  --brass-400: #d9805c;
+  --brass-500: #c4603b;
+  /* deeper terracotta for small text */
+  --brass-600: #a14a2b;
+  --ink: #221c1a;
+  --muted: #6a5a52;
+  --line: #e3cdbb;
+  --line-strong: #cfb29b;
   --danger: #a3402f;
   --warn: #8f6416;
   --ok: #2f6b4a;
@@ -378,7 +379,7 @@ textarea {
 }
 .party--vip .party__seat {
   fill: var(--brass-500);
-  stroke: var(--brass-600); /* keeps the saffron seat at 3:1+ against the cream room */
+  stroke: var(--brass-600); /* crisp edge for VIP seats against the room */
   stroke-width: 1.4;
 }
 .party.is-on {
