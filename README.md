@@ -60,7 +60,9 @@ Every variable is documented in [.env.example](.env.example). The ones that matt
 | `DATABASE_URL` | *(empty)* | Supabase Postgres connection string. Leave it empty locally to use embedded PGlite (stored in `.data/pglite`). **Required on Vercel.** |
 | `AI_PROVIDER` | `auto` | `auto` uses Gemini when `GEMINI_API_KEY` is set and the offline rules interpreter otherwise. `gemini` forces Gemini; if the key is missing, replies are stored and flagged, never guessed. |
 | `GEMINI_API_KEY`, `GEMINI_MODEL` | `gemini-2.5-flash` | The model that reads replies. |
-| `EMAIL_PROVIDER`, `GMAIL_USER`, `GMAIL_APP_PASSWORD` | `gmail` | Live email from your Gmail account to the guests' real addresses; replies read from the same inbox. |
+| `EMAIL_PROVIDER` | `gmail-oauth` | `gmail-oauth` (Connect Gmail with Google sign-in), `gmail` (app password) or `resend`. |
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `TOKEN_ENCRYPTION_KEY` | — | Google OAuth client for Connect Gmail; the key encrypts the stored refresh token. |
+| `GMAIL_USER`, `GMAIL_APP_PASSWORD` | — | Personal Gmail with an app password instead of OAuth. |
 | `RESEND_API_KEY`, `EMAIL_FROM`, `INBOUND_EMAIL_DOMAIN` | — | Live email through Resend instead (needs your own domain). |
 | `INBOUND_WEBHOOK_SECRET`, `RESEND_WEBHOOK_SECRET` | — | Signing secrets for the inbound webhooks. |
 | `CRON_SECRET` | — | Bearer token for `/api/v1/scheduler/run`. Required in live mode. |
@@ -82,7 +84,7 @@ The same SQL is in `supabase/migrations/` for the Supabase SQL editor or CLI; re
 ## 5. Run the tests
 
 ```bash
-npm test                      # 111 Vitest tests, about 7 s (PGlite in memory, controllable clock, mock email)
+npm test                      # 119 Vitest tests, about 7 s (PGlite in memory, controllable clock, mock email)
 npm run typecheck && npm run lint
 npm run harness               # independent HTTP harness against a running app (default http://localhost:3000)
 npm run harness -- --base-url https://your-deployment.vercel.app
@@ -119,35 +121,54 @@ In live mode every email goes to the **real address in the guest's row of the wo
 guest's own name. Nothing goes to a test inbox, and live mode refuses workbooks with reserved test
 addresses (`example.com`, `.test`, `.invalid`): upload your real guest list, not the sample.
 
-1. In the Google account that should send the invitations, turn on **2-Step Verification**, then create an
-   **App password** (Google Account → Security → App passwords). It is 16 characters. This is not
-   "Sign in with Google" and needs no OAuth app; the password works only for mail and you can revoke it
-   any time.
-2. Put it in `.env.local` (and in Vercel's environment settings) yourself, never in the code:
+**Option A: Connect Gmail with Google sign-in (OAuth).** Works for Google Workspace and school accounts
+where app passwords are switched off. No password is stored; the app keeps an encrypted, revocable token.
+
+1. In [Google Cloud Console](https://console.cloud.google.com/), signed in as the sending account, create a
+   project (e.g. "Basil Brass RSVP").
+2. Enable the **Gmail API** for it (APIs & Services → Library → Gmail API → Enable).
+3. Google Auth Platform → **Branding**: app name "Basil & Brass RSVP" and your support email.
+   **Audience**: choose **Internal** if your organisation offers it (only your organisation's accounts,
+   no Google review); otherwise **External** in Testing and add the sending account as a test user.
+4. Google Auth Platform → **Clients** → Create client → **Web application**, with the authorized redirect
+   URI `http://localhost:3000/api/v1/oauth/google/callback` (and later
+   `https://<your-app>.vercel.app/api/v1/oauth/google/callback`).
+5. Put the client ID and secret into `.env.local` yourself:
 
    ```
    EMAIL_MODE=live
-   EMAIL_PROVIDER=gmail
-   GMAIL_USER=your.account@gmail.com
-   GMAIL_APP_PASSWORD=xxxxxxxxxxxxxxxx
+   EMAIL_PROVIDER=gmail-oauth
+   GOOGLE_CLIENT_ID=....apps.googleusercontent.com
+   GOOGLE_CLIENT_SECRET=...
+   TOKEN_ENCRYPTION_KEY=<openssl rand -hex 32>
    ADMIN_API_TOKEN=<a long random string>
    CRON_SECRET=<another long random string>
    ```
-3. Restart the app. The header shows **LIVE EMAIL via Gmail**. Gmail allows about 500 recipients a day,
-   which covers several 120-guest events.
+6. Start the app, open the dashboard, press **Connect Gmail** and approve Google's consent screen
+   (permission: read, compose and send email, so it can send invitations, read replies and mark them read).
+   The dashboard then shows which address sends. **Disconnect Gmail** revokes the token.
 
-Every send still goes through `validateRecipient`, which allows only the event's own guests or its host.
-Each logical email has an idempotency key, so retries never double-send. Transient SMTP failures are
-retried with backoff; a refused address or a wrong app password is logged as permanent and shown, never
-reported as sent.
+If your organisation's admin blocks unverified apps or Cloud projects, Google shows an error on step 1 or
+the consent screen; then ask the admin to allow it, or use a personal Gmail with Option B.
+
+**Option B: personal Gmail with an app password.** Turn on 2-Step Verification, create an App password
+(Google Account → Security → App passwords), and set `EMAIL_PROVIDER=gmail`, `GMAIL_USER`,
+`GMAIL_APP_PASSWORD`. Sending uses SMTP and replies are read over IMAP.
+
+Both options: Gmail allows about 500 recipients a day for personal accounts (2,000 for Workspace), which
+covers several 120-guest events. Every send still goes through `validateRecipient` (the event's own guests
+or its host only), each logical email has an idempotency key so retries never double-send, transient
+failures are retried with backoff, and a refused address or a revoked/wrong credential is logged as
+permanent and shown, never reported as sent.
 
 ## 8. Replies and the reply-back
 
 - **Where replies go.** Each guest's invitation has `Reply-To: your.account+<guest-token>@gmail.com`.
   Gmail delivers it to the same inbox; the token identifies the guest (the From header is never trusted).
-- **How the app reads them.** Over IMAP with the same app password. Every scheduler run, and every
-  dashboard refresh (at most every `IMAP_POLL_SECONDS`), the app looks only at **unread messages
-  addressed to a `+token` address** from the last three days. Your other mail is never read or marked.
+- **How the app reads them.** Every scheduler run, and every dashboard refresh (at most every
+  `IMAP_POLL_SECONDS`), the app checks the inbox: with OAuth it lists unread mail from the last three days
+  whose subject contains "RSVP" and opens only messages addressed to a `+token` address; with an app
+  password it does the same over IMAP. Your other mail is never opened or marked.
   Each reply is processed once (keyed by its Message-ID), then marked read. A reply that fails for a
   temporary reason stays unread and is tried again.
 - **The reply-back.** After a clear reply the guest gets one confirmation from the same inbox, in their name:
@@ -163,9 +184,9 @@ reported as sent.
   `/api/v1/webhooks/resend` with `RESEND_WEBHOOK_SECRET`. Any other forwarder can POST to the signed
   generic webhook `/api/v1/webhooks/inbound` (see docs/API.md).
 
-> Status: the Gmail sender and inbox reader are covered by automated tests with simulated SMTP and IMAP
-> (`tests/gmail-confirmation.test.ts`). They have **not** yet been run against a real Gmail account, because
-> that needs your app password. The first live run is the check; see *Limitations*.
+> Status: both Gmail paths are covered by automated tests against simulated Google, SMTP and IMAP servers
+> (`tests/google-oauth.test.ts`, `tests/gmail-confirmation.test.ts`). They have **not** yet been run against
+> a real Google account; the first live run is the check. See *Limitations*.
 
 ## 9. Deploy (Vercel + Supabase)
 

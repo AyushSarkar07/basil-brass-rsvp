@@ -31,7 +31,7 @@ export async function sharedDb(): Promise<Db> {
 }
 
 export async function resetDb(db: Db) {
-  await db.query(`truncate events, ai_calls, audit_logs, email_logs, reply_logs, jobs, guests cascade`);
+  await db.query(`truncate events, ai_calls, audit_logs, email_logs, reply_logs, jobs, guests, oauth_accounts, oauth_states cascade`);
 }
 
 export async function makeCtx(over: { ai?: RsvpInterpreter; config?: Partial<AppConfig> } = {}) {

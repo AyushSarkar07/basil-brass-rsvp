@@ -1,6 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import { GmailConnect } from "@/components/GmailConnect";
 import { api, ErrorBox, fmtTime, Status, type ApiError } from "@/components/ui";
 
 type EventItem = {
@@ -57,6 +58,7 @@ export default function Home() {
         </div>
       </section>
 
+      <GmailConnect />
       <ErrorBox error={error} />
 
       <EventTable title="Upcoming & live events" eyebrow="In progress" items={open} loading={!events} empty="No open events. Create one from a guest workbook." />

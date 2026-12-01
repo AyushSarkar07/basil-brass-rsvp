@@ -14,13 +14,13 @@ import { EV, guestByCode, makeCtx, outbox, reply, setupEvent } from "./helpers";
 
 class FakeInbox implements InboundSource {
   readonly name = "fake";
-  marked: number[] = [];
+  marked: string[] = [];
   constructor(public msgs: InboundMessage[]) {}
   async fetchUnread() {
-    return this.msgs.filter((m) => !this.marked.includes(m.uid));
+    return this.msgs.filter((m) => !this.marked.includes(m.id));
   }
-  async markProcessed(uids: number[]) {
-    this.marked.push(...uids);
+  async markProcessed(ids: string[]) {
+    this.marked.push(...ids);
   }
 }
 
@@ -65,15 +65,15 @@ describe("Gmail delivery, inbox replies and reply-back", () => {
     const g1 = await guestByCode(db, "G001");
     const g2 = await guestByCode(db, "G002");
     const inbox = new FakeInbox([
-      { uid: 1, messageId: "<a@mail>", to: [`basil.events+${g1.response_token}@gmail.com`], text: "Yes, I'll be there.\n\nOn Mon, 1 Dec 2026 at 10:00, Basil & Brass <basil.events@gmail.com>\nwrote:\n> Are you attending?" },
-      { uid: 2, messageId: "<b@mail>", to: ["basil.events@gmail.com"], text: "Your bank statement is ready" },
-      { uid: 3, messageId: "<c@mail>", to: ["basil.events+ZZZZZZZZZZZZZZZZZZZZZZZZ@gmail.com"], text: "Yes" },
-      { uid: 4, messageId: "<d@mail>", to: [`basil.events+${g2.response_token}@gmail.com`], text: "Unfortunately, I cannot attend." },
+      { id: "1", messageId: "<a@mail>", to: [`basil.events+${g1.response_token}@gmail.com`], text: "Yes, I'll be there.\n\nOn Mon, 1 Dec 2026 at 10:00, Basil & Brass <basil.events@gmail.com>\nwrote:\n> Are you attending?" },
+      { id: "2", messageId: "<b@mail>", to: ["basil.events@gmail.com"], text: "Your bank statement is ready" },
+      { id: "3", messageId: "<c@mail>", to: ["basil.events+ZZZZZZZZZZZZZZZZZZZZZZZZ@gmail.com"], text: "Yes" },
+      { id: "4", messageId: "<d@mail>", to: [`basil.events+${g2.response_token}@gmail.com`], text: "Unfortunately, I cannot attend." },
     ]);
     ctx.inbound = inbox;
     const r = await pollInbound(ctx, { force: true });
     expect(r).toMatchObject({ polled: true, processed: 2, skipped: 2, errors: 0 });
-    expect(inbox.marked.sort()).toEqual([1, 4]); // personal mail (2) and unknown tags (3) left unread
+    expect(inbox.marked.sort()).toEqual(["1", "4"]); // personal mail (2) and unknown tags (3) left unread
     expect((await guestByCode(db, "G001")).reply_status).toBe("ATTENDING");
     expect((await guestByCode(db, "G002")).reply_status).toBe("DECLINED");
     inbox.marked = []; // provider redelivers the same messages

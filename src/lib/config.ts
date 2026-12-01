@@ -4,7 +4,7 @@
  */
 export type EmailMode = "mock" | "live";
 export type AiProviderName = "gemini" | "heuristic";
-export type EmailProviderName = "gmail" | "resend";
+export type EmailProviderName = "gmail-oauth" | "gmail" | "resend";
 
 export interface AppConfig {
   emailMode: EmailMode;
@@ -19,6 +19,10 @@ export interface AppConfig {
   aiCostPerMOutputUsd: number;
   emailProvider: EmailProviderName;
   gmailUser: string | null;
+  googleClientId: string | null;
+  googleClientSecret: string | null;
+  googleRedirectUri: string;
+  tokenEncryptionKey: string | null;
   gmailAppPassword: string | null;
   imapPollSeconds: number;
   resendApiKey: string | null;
@@ -65,7 +69,22 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     aiConfidenceThreshold: num(env.AI_CONFIDENCE_THRESHOLD, 0.7),
     aiCostPerMInputUsd: num(env.AI_COST_PER_M_INPUT_USD, 0.3),
     aiCostPerMOutputUsd: num(env.AI_COST_PER_M_OUTPUT_USD, 2.5),
-    emailProvider: env.EMAIL_PROVIDER === "resend" || (env.EMAIL_PROVIDER !== "gmail" && !str(env.GMAIL_USER) && str(env.RESEND_API_KEY)) ? "resend" : "gmail",
+    emailProvider:
+      env.EMAIL_PROVIDER === "resend" || env.EMAIL_PROVIDER === "gmail" || env.EMAIL_PROVIDER === "gmail-oauth"
+        ? env.EMAIL_PROVIDER
+        : str(env.GOOGLE_CLIENT_ID)
+          ? "gmail-oauth"
+          : str(env.GMAIL_USER)
+            ? "gmail"
+            : str(env.RESEND_API_KEY)
+              ? "resend"
+              : "gmail-oauth",
+    googleClientId: str(env.GOOGLE_CLIENT_ID),
+    googleClientSecret: str(env.GOOGLE_CLIENT_SECRET),
+    googleRedirectUri:
+      str(env.GOOGLE_REDIRECT_URI) ??
+      `${str(env.APP_URL) ?? (env.VERCEL_URL ? `https://${env.VERCEL_URL}` : "http://localhost:3000")}/api/v1/oauth/google/callback`,
+    tokenEncryptionKey: str(env.TOKEN_ENCRYPTION_KEY),
     gmailUser: str(env.GMAIL_USER)?.toLowerCase() ?? null,
     // Google shows app passwords in groups of four; spaces are not part of the password.
     gmailAppPassword: str(env.GMAIL_APP_PASSWORD)?.replace(/\s+/g, "") ?? null,

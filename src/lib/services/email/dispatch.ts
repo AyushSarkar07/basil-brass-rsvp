@@ -169,7 +169,7 @@ export async function sendClaimed(ctx: AppContext, row: EmailLogRow): Promise<Di
  */
 export function replyToAddress(ctx: AppContext, token: string): string {
   const c = ctx.config;
-  if (c.emailProvider === "gmail" && c.gmailUser && c.gmailUser.includes("@")) {
+  if ((c.emailProvider === "gmail" || c.emailProvider === "gmail-oauth") && c.gmailUser && c.gmailUser.includes("@")) {
     const [local, domain] = c.gmailUser.split("@");
     return `${local.split("+")[0]}+${token}@${domain}`;
   }

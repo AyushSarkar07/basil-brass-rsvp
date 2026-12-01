@@ -9,6 +9,8 @@ import { HeuristicInterpreter } from "./services/ai/heuristic";
 import type { RsvpInterpreter } from "./services/ai/schema";
 import { GmailEmailProvider, MockEmailProvider, ResendEmailProvider, type EmailProvider } from "./services/email/provider";
 import { GmailImapSource, type InboundSource } from "./services/inbound-gmail";
+import { GmailApiProvider, GmailApiSource } from "./services/gmail-api";
+import { loadGoogleAccount } from "./services/google-oauth";
 
 export interface Clock {
   now(): Date;
@@ -59,13 +61,28 @@ export function buildInterpreter(config: AppConfig): RsvpInterpreter {
   return new HeuristicInterpreter();
 }
 
+/**
+ * Gmail via OAuth: the sending address is whichever Google account was connected. Called at start-up
+ * and again right after Connect Gmail / Disconnect, so no restart is needed.
+ */
+export async function refreshMailRuntime(ctx: AppContext) {
+  if (ctx.config.emailProvider !== "gmail-oauth") return;
+  const acc = await loadGoogleAccount(ctx).catch(() => null);
+  ctx.config.gmailUser = acc?.email ?? null;
+  if (!process.env.EMAIL_FROM?.trim() && acc) ctx.config.emailFrom = `Basil & Brass <${acc.email}>`;
+  if (ctx.config.emailMode === "live") {
+    ctx.email = new GmailApiProvider(ctx, () => ctx.config.emailFrom);
+    ctx.inbound = acc ? new GmailApiSource(ctx) : undefined;
+  }
+}
+
 const g = globalThis as unknown as { __bbCtx?: Promise<AppContext> };
 
 export function getAppContext(): Promise<AppContext> {
   if (!g.__bbCtx) {
     g.__bbCtx = (async () => {
-      const config = getConfig();
-      return {
+      const config = { ...getConfig() }; // per-context copy: the connected Gmail address is filled in at runtime
+      const ctx: AppContext = {
         db: await getDb(),
         clock: systemClock,
         email: buildEmailProvider(config),
@@ -77,6 +94,8 @@ export function getAppContext(): Promise<AppContext> {
             : undefined,
         sleep: (ms: number) => new Promise<void>((r) => setTimeout(r, ms)),
       };
+      await refreshMailRuntime(ctx);
+      return ctx;
     })().catch((e) => {
       g.__bbCtx = undefined;
       throw e;

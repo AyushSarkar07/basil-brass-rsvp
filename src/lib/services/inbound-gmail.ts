@@ -12,7 +12,8 @@ import { extractToken } from "./inbound";
 import { receiveRsvpReply } from "./replies";
 
 export interface InboundMessage {
-  uid: number;
+  /** Provider id of the message (IMAP uid or Gmail API id), used only to mark it read. */
+  id: string;
   messageId: string;
   to: string[];
   text: string;
@@ -21,7 +22,7 @@ export interface InboundMessage {
 export interface InboundSource {
   readonly name: string;
   fetchUnread(): Promise<InboundMessage[]>;
-  markProcessed(uids: number[]): Promise<void>;
+  markProcessed(ids: string[]): Promise<void>;
 }
 
 export class GmailImapSource implements InboundSource {
@@ -59,7 +60,7 @@ export class GmailImapSource implements InboundSource {
           const delivered = parsed.headers.get("delivered-to");
           const to = [...addr(parsed.to), ...addr(parsed.cc), ...(typeof delivered === "string" ? [delivered] : [])];
           out.push({
-            uid,
+            id: String(uid),
             messageId: parsed.messageId ?? `uid-${uid}`,
             to,
             text: parsed.text ?? (typeof parsed.html === "string" ? parsed.html.replace(/<[^>]+>/g, " ") : ""),
@@ -74,7 +75,8 @@ export class GmailImapSource implements InboundSource {
     return out;
   }
 
-  async markProcessed(uids: number[]) {
+  async markProcessed(ids: string[]) {
+    const uids = ids.map(Number);
     if (!uids.length) return;
     const c = await this.client();
     try {
@@ -102,7 +104,7 @@ export async function pollInbound(ctx: AppContext, opts: { force?: boolean } = {
   g.__bbLastPoll = now;
   const run = (async () => {
     let processed = 0, skipped = 0, errors = 0;
-    const done: number[] = [];
+    const done: string[] = [];
     let msgs: InboundMessage[] = [];
     try {
       msgs = await src.fetchUnread();
@@ -118,12 +120,12 @@ export async function pollInbound(ctx: AppContext, opts: { force?: boolean } = {
       try {
         await receiveRsvpReply(ctx, { token, text: m.text, provider_message_id: `gmail:${m.messageId}`, source: "webhook" });
         processed++;
-        done.push(m.uid);
+        done.push(m.id);
       } catch (e) {
         // A plus-address that is not one of our guest tokens is someone else's mail: leave it untouched.
         if (isAppError(e) && e.code === "GUEST_NOT_FOUND") skipped++;
         // Permanent outcomes (closed window, already processed, empty reply) are stored: mark them read.
-        else if (isAppError(e) && !e.retryable) done.push(m.uid);
+        else if (isAppError(e) && !e.retryable) done.push(m.id);
         else errors++;
       }
     }
