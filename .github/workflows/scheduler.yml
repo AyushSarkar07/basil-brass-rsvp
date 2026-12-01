@@ -1,0 +1,25 @@
+name: Scheduler tick
+
+# Runs the app's idempotent scheduler every 5 minutes: checks the Gmail inbox (live mode), sends
+# due reminders, closes RSVP windows that have passed and emails the final report. Vercel's free
+# plan only allows daily cron jobs, so this keeps an unattended event on time.
+# Safe to run repeatedly: every job and email is guarded by an idempotency key.
+on:
+  schedule:
+    - cron: "*/5 * * * *"
+  workflow_dispatch: {}
+
+jobs:
+  tick:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Call /api/v1/scheduler/run
+        env:
+          APP_URL: ${{ secrets.APP_URL || 'https://basil-brass-rsvp-rho.vercel.app' }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        run: |
+          auth=()
+          if [ -n "$CRON_SECRET" ]; then auth=(-H "Authorization: Bearer $CRON_SECRET"); fi
+          code=$(curl -s -o out.json -w "%{http_code}" -X POST "$APP_URL/api/v1/scheduler/run" "${auth[@]}" --max-time 120)
+          echo "HTTP $code"; head -c 600 out.json; echo
+          test "$code" = "200"

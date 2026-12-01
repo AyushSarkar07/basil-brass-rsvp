@@ -201,7 +201,7 @@ Any Postgres works the same way; Supabase steps below.
    - `DATABASE_URL` (required)
    - `EMAIL_MODE=mock` for the public assessment build
    - optionally `GEMINI_API_KEY` and `CRON_SECRET`
-3. **Scheduler:** reminders and closing run from the `jobs` table. Anything that is due also runs whenever the event is read (`GET /api/v1/events/{id}` or `/report`), so a public demo moves forward without a cron. For unattended production, call `GET /api/v1/scheduler/run` with `Authorization: Bearer $CRON_SECRET` every minute. Vercel Hobby crons run only once a day, so use Vercel Pro (`"crons": [{ "path": "/api/v1/scheduler/run", "schedule": "* * * * *" }]` in `vercel.json`), Supabase `pg_cron` + `pg_net`, or any external cron.
+3. **Scheduler:** reminders and closing run from the `jobs` table. Anything that is due also runs whenever the event is read (`GET /api/v1/events/{id}` or `/report`), so a public demo moves forward without a cron. For unattended production, call `GET /api/v1/scheduler/run` with `Authorization: Bearer $CRON_SECRET` every minute. Vercel Hobby crons run only once a day, so this repository ships `.github/workflows/scheduler.yml`, which calls it every 5 minutes from GitHub Actions (set the `CRON_SECRET` repository secret in live mode). Alternatives: Vercel Pro (`"crons": [{ "path": "/api/v1/scheduler/run", "schedule": "* * * * *" }]` in `vercel.json`), Supabase `pg_cron` + `pg_net`, or any external cron.
 4. Check the deployment: run `npm run harness -- --base-url https://<app>.vercel.app`.
 
 Without `DATABASE_URL` on Vercel the app falls back to an in-memory database for each instance, and `/api/v1/health` reports `"persistent": false`. Do not use that setup for anything real.
